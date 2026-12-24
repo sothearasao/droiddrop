@@ -320,6 +320,14 @@ private fun Screen(allFiles: Boolean, folder: String, background: Boolean, openF
                 item { Text("Files not saved", style = MaterialTheme.typography.titleMedium) }
                 items(s.problems) { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
+            item {
+                val context = LocalContext.current
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton({ runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ko-fi.com/saosotheara"))) } }) {
+                        Text("Support DroidDrop on Ko-fi")
+                    }
+                }
+            }
         }
     }
 }

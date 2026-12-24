@@ -673,6 +673,7 @@ func (a *app) routes() http.Handler {
 			}
 			return nil, openFile(q.Path)
 		},
+		"support": func(*http.Request) (any, error) { return nil, openFile("https://ko-fi.com/saosotheara") },
 		"adb": func(*http.Request) (any, error) {
 			a.change(func(s *state) { s.Getting = true })
 			err := getADB(a.ctx, adbURL())

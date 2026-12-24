@@ -12,7 +12,7 @@
 <meta property="og:url" content="https://sothearasao.github.io/droiddrop/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "DroidDrop", "url": "https://sothearasao.github.io/droiddrop/", "image": "https://sothearasao.github.io/droiddrop/media/share.jpg", "description": "Transfers files between an Android phone and a Mac, Windows or Linux computer, both ways, over USB or Wi-Fi.", "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 13+, Windows 10+, Linux, Android 11+", "softwareVersion": "0.10.3", "downloadUrl": "https://github.com/sothearasao/droiddrop/releases/latest", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": "https://github.com/sothearasao/droiddrop"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "DroidDrop", "url": "https://sothearasao.github.io/droiddrop/", "image": "https://sothearasao.github.io/droiddrop/media/share.jpg", "description": "Transfers files between an Android phone and a Mac, Windows or Linux computer, both ways, over USB or Wi-Fi.", "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 13+, Windows 10+, Linux, Android 11+", "softwareVersion": "0.10.4", "downloadUrl": "https://github.com/sothearasao/droiddrop/releases/latest", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": "https://github.com/sothearasao/droiddrop"}</script>
 <meta name="theme-color" content="#e4eee9">
 <link rel="icon" href="media/icon.png">
 <link rel="apple-touch-icon" href="media/icon.png">
@@ -57,8 +57,12 @@ nav { display: flex; gap: 28px; } nav a { text-decoration: none; font-weight: 50
 .hero__text .btns { margin-top: 28px; }
 .film { position: relative; margin-top: clamp(32px, 4vw, 56px); }
 .film video { width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; background: #d3e3dc; }
-.film button { position: absolute; right: 16px; bottom: 16px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--ink); color: #fff; font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; }
-.film button:hover { background: var(--green); }
+.film button { position: absolute; inset: 0; width: 100%; border: 0; border-radius: 16px; background: none; cursor: pointer; display: grid; place-items: center; }
+.film i { width: clamp(56px, 7vw, 88px); aspect-ratio: 1; border-radius: 50%; background: var(--green); display: grid; place-items: center; box-shadow: 0 10px 30px rgb(18 52 43 / .4); transition: opacity .2s, background .15s; }
+.film svg { width: 42%; fill: #fff; }
+.film button:hover i { background: var(--green-hi); }
+.film .playing i { opacity: 0; }
+@media (hover: hover) { .film .playing:hover i, .film .playing:focus-visible i { opacity: .92; } }
 
 section { padding-top: var(--gap); }
 .two { display: grid; grid-template-columns: 5fr 7fr; gap: 40px 72px; align-items: center; }
@@ -74,7 +78,6 @@ section { padding-top: var(--gap); }
 .carry__head { margin-bottom: 40px; } #phone .film video, .carry .film video, .night .film video { aspect-ratio: auto; height: auto; }
 .pair { display: grid; grid-template-columns: 5fr 7fr; gap: 56px 32px; margin-top: 56px; } .pair h3 { margin-top: 20px; } .pair p { color: var(--soft); margin-top: 4px; } .pair .film { margin-top: 0; }
 .stack { display: grid; gap: 48px; align-content: space-between; }
-.film button { opacity: .92; }
 .night { background: var(--night); color: #eef5f2; padding: var(--gap) 0; margin-top: var(--gap); }
 .night .lead { color: var(--night-soft); } .night .film { margin-top: 0; } .night .note { color: var(--night-soft); font-size: 16px; margin-top: 20px; max-width: 34em; }
 .desks { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
@@ -116,7 +119,7 @@ footer :focus-visible, .night :focus-visible { outline-color: var(--mint); }
   nav { display: none; }
   .hero .btn, .install .btn, .end .btn { width: 100%; }
   .film { margin-inline: calc(var(--gut) * -1); } .film video { border-radius: 0; }
-  .film button { position: static; margin: 12px var(--gut) 0; }
+  .film button { border-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
 </style>
@@ -150,7 +153,7 @@ footer :focus-visible, .night :focus-visible { outline-color: var(--mint); }
     </div>
     <div class="film" data-film>
       <video src="media/demo.mp4" poster="media/demo.webp" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="A folder is dragged from the Mac side to the phone side of the DroidDrop window. Then phone photos are dropped into a Mac folder, and a video is dragged from the phone to Finder."></video>
-      <button type="button">Play</button>
+      <button type="button" aria-label="Play video"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></i></button>
     </div>
   </div>
 
@@ -170,7 +173,7 @@ footer :focus-visible, .night :focus-visible { outline-color: var(--mint); }
         <h2>Pull the cable. It carries on.</h2>
         <p class="lead">Plug the phone back in and the transfer continues. If you stopped it yourself, send again and only the missing files go.</p>
       </div>
-      <div class="film" data-film><video src="media/carry.mp4" poster="media/carry.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="A folder is being sent. The phone is unplugged and the window says to plug it in again. The transfer then continues. A second send finds one damaged file and repairs it."></video><button type="button">Play</button></div>
+      <div class="film" data-film><video src="media/carry.mp4" poster="media/carry.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="A folder is being sent. The phone is unplugged and the window says to plug it in again. The transfer then continues. A second send finds one damaged file and repairs it."></video><button type="button" aria-label="Play video"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></i></button></div>
       <div class="facts">
         <div><h3>Waits five minutes</h3><p>That is how long you have to plug the cable back in before it gives up.</p></div>
         <div><h3>Repairs damaged files</h3><p>It can compare every file afterwards and send again any that differ.</p></div>
@@ -184,16 +187,16 @@ footer :focus-visible, .night :focus-visible { outline-color: var(--mint); }
       <h2>Send from your phone too</h2>
       <p class="lead">Open the Files tab, tick what you want and send it. It lands in Downloads on your computer.</p>
     </div>
-    <div class="film" data-film><video src="media/send.mp4" poster="media/send.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="On the phone, three photos are ticked in the Files tab and sent. The computer shows that three files arrived."></video><button type="button">Play</button></div>
+    <div class="film" data-film><video src="media/send.mp4" poster="media/send.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="On the phone, three photos are ticked in the Files tab and sent. The computer shows that three files arrived."></video><button type="button" aria-label="Play video"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></i></button></div>
     <div class="pair">
       <div>
-        <div class="film" data-film><video src="media/share.mp4" poster="media/share.webp" width="800" height="900" muted loop playsinline preload="none" aria-label="In the phone’s Files app, two photos are selected and shared with Send to computer."></video><button type="button">Play</button></div>
+        <div class="film" data-film><video src="media/share.mp4" poster="media/share.webp" width="800" height="900" muted loop playsinline preload="none" aria-label="In the phone’s Files app, two photos are selected and shared with Send to computer."></video><button type="button" aria-label="Play video"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></i></button></div>
         <h3>Works from any app</h3><p>Tap Share, then Send to computer.</p>
       </div>
       <div class="stack">
-        <div><div class="film" data-film><video src="media/browse.mp4" poster="media/browse.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="The computer allows the phone to browse. The phone opens the computer’s Pictures folder and gets two files."></video><button type="button">Play</button></div>
+        <div><div class="film" data-film><video src="media/browse.mp4" poster="media/browse.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="The computer allows the phone to browse. The phone opens the computer’s Pictures folder and gets two files."></video><button type="button" aria-label="Play video"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></i></button></div>
         <h3>Pick up files from your computer</h3><p>Only if you allow it, and only from your usual folders, such as Documents and Pictures.</p></div>
-        <div><div class="film" data-film><video src="media/pair.mp4" poster="media/pair.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="A code on the phone is typed on the computer. The computer then shows the phone’s folders."></video><button type="button">Play</button></div>
+        <div><div class="film" data-film><video src="media/pair.mp4" poster="media/pair.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="A code on the phone is typed on the computer. The computer then shows the phone’s folders."></video><button type="button" aria-label="Play video"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></i></button></div>
         <h3>Pair once</h3><p>Type a code one time. After that the phone connects by itself on the same Wi-Fi.</p></div>
       </div>
     </div>
@@ -206,7 +209,7 @@ footer :focus-visible, .night :focus-visible { outline-color: var(--mint); }
         <p class="lead">They scan a code and a page opens. They can save your files and send theirs back, with nothing to install.</p>
         <p class="note">This is a new feature. It has been tested in a browser that acts like an iPhone, not yet on a real one. It is not AirDrop.</p>
       </div>
-      <div class="film" data-film><video src="media/iphone.mp4" poster="media/iphone.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="The Android phone shows a code. On the iPhone page, Anna types a name, receives a photo and sends one back, which the Android phone accepts."></video><button type="button">Play</button></div>
+      <div class="film" data-film><video src="media/iphone.mp4" poster="media/iphone.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="The Android phone shows a code. On the iPhone page, Anna types a name, receives a photo and sends one back, which the Android phone accepts."></video><button type="button" aria-label="Play video"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></i></button></div>
     </div>
   </div>
 
@@ -323,7 +326,10 @@ const seen = new IntersectionObserver(es => es.forEach(e => {
   const v = e.target; if (e.isIntersecting && !calm && !v.stopped) v.play().catch(() => {}); else if (!e.isIntersecting) v.pause();
 }), { threshold: .35 });
 document.querySelectorAll("[data-film]").forEach(f => {
-  const v = f.querySelector("video"), b = f.querySelector("button"), label = () => b.textContent = v.paused ? "Play" : "Pause";
+  const v = f.querySelector("video"), b = f.querySelector("button"), shape = f.querySelector("path"), label = () => {
+    b.classList.toggle("playing", !v.paused); b.setAttribute("aria-label", v.paused ? "Play video" : "Pause video");
+    shape.setAttribute("d", v.paused ? "M7 4.5v15l13-7.5z" : "M6 4.500h4.200v15H6zM13.800 4.500H18v15h-4.200z");
+  };
   v.addEventListener("play", label); v.addEventListener("pause", label);
   b.addEventListener("click", () => { v.stopped = !v.paused; v.paused ? v.play() : v.pause(); }); seen.observe(v);
 });

@@ -100,6 +100,10 @@ private struct Sidebar: View {
                     Label("Pair over Wi-Fi", systemImage: "plus").frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
+                Link(destination: Links.support) {
+                    Label("Support DroidDrop", systemImage: "heart").frame(maxWidth: .infinity)
+                }
+                .font(.callout).foregroundStyle(.secondary).help("Opens Ko-fi in your browser")
             }
             .padding(12)
         }

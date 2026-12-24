@@ -272,6 +272,7 @@ $("#get-adb").onclick = () => act("adb");
 $("#browse").onchange = e => act("browse", { id: phoneId, on: e.target.checked });
 $("#keep").onchange = e => act("keep", { on: e.target.checked });
 $("#verify").checked = localStorage.verify === "1"; $("#verify").onchange = e => localStorage.verify = e.target.checked ? "1" : "0";
+$("#support").onclick = () => act("support");
 $("#quit").onclick = () => act("quit");
 
 const here = new Pane($("#here"), "here"), there = new Pane($("#there"), "there");

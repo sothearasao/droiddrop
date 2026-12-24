@@ -137,6 +137,7 @@ async function main() {
     await click(await at("here", "Trip")); await twice(await at("there", "Movies")); await at("there", "clip.mp4"); await click(await at("here", "Trip")); ended = +await ev("document.body.dataset.finished"); await press("#here .move"); await idle();
     check(same(join(pc, "Trip", "Day 1", "one.jpg"), join(shared, "Movies", "Trip", "Day 1", "one.jpg")), "Wi-Fi copy differs"); pass("sends over Wi-Fi");
   }
+  check(await ev(`!!document.querySelector("#support").offsetWidth`), "no way to support it");
   check(!errors.length, "errors on the page:\n" + errors.join("\n"));
 
   // ---- Closing

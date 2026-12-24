@@ -3,6 +3,10 @@ import SwiftUI
 
 // One accent (the green of the app icon), one panel, one spacing scale.
 
+enum Links {
+    static let support = URL(string: "https://ko-fi.com/saosotheara")!
+}
+
 enum Space {
     static let small: CGFloat = 8, medium: CGFloat = 16, large: CGFloat = 24
 }

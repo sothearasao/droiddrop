@@ -164,7 +164,7 @@ such as `？`. Symbolic links are not sent; they are listed as failures.
 ## Build
 
     scripts/interop-test.sh        # end-to-end tests; no phone used
-    scripts/build-mac.sh 0.10.3     # Go and the Xcode Command Line Tools
+    scripts/build-mac.sh 0.10.4     # Go and the Xcode Command Line Tools
     scripts/build-pc.sh            # Windows and Linux; needs only Go
     scripts/build-android.sh       # JDK 17 and the Android SDK
     node scripts/window-test.mjs   # the Windows and Linux window, in a real browser

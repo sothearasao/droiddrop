@@ -43,6 +43,10 @@ struct DroidDropApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Send Files…") { model.choose() }.keyboardShortcut("o")
             }
+            CommandGroup(replacing: .help) {
+                Link("DroidDrop Website", destination: URL(string: "https://sothearasao.github.io/droiddrop/")!)
+                Link("Support DroidDrop", destination: Links.support)
+            }
         }
         MenuBarExtra("DroidDrop", systemImage: "arrow.down.circle") { TrayMenu().environmentObject(model) }
     }
@@ -61,6 +65,7 @@ private struct TrayMenu: View {
             try? FileManager.default.createDirectory(at: Model.inbox, withIntermediateDirectories: true)
             NSWorkspace.shared.open(Model.inbox)
         }
+        Link("Support DroidDrop", destination: Links.support)
         Divider()
         Button("Quit DroidDrop") { NSApp.terminate(nil) }
     }
