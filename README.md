@@ -173,6 +173,10 @@ such as `？`. Symbolic links are not sent; they are listed as failures.
 (`storeFile`, `storePassword`, `keyAlias`). Keep a backup of that folder: Android only
 installs an update signed with the same key.
 
+## Support
+
+DroidDrop is free. If it saves you time, you can [support it on Ko-fi](https://ko-fi.com/saosotheara).
+
 ## License
 
 [GPL-3.0](LICENSE). You may use, change and share it; if you share a changed version, share its
