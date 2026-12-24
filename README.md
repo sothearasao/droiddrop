@@ -2,10 +2,11 @@
 
 Moves files between your computer and an Android phone, both ways, over USB or Wi-Fi.
 For Mac, Windows and Linux. Free and open source.
+On a Mac it can take the place of Android File Transfer, which Google no longer offers.
 
 ![Dragging a folder from the Mac side to the phone side](docs/media/send.gif)
 
-**[Website](https://sothearasao.github.io/droiddrop/)** · Download for
+**[Website](https://sothearasao.github.io/droiddrop/)** · Guides: [Android to Mac](https://sothearasao.github.io/droiddrop/android-to-mac/), [Android to Windows](https://sothearasao.github.io/droiddrop/android-to-windows/) · Download for
 **[Mac](https://github.com/sothearasao/droiddrop/releases/latest/download/DroidDrop-mac.zip)** ·
 **[Windows](https://github.com/sothearasao/droiddrop/releases/latest/download/DroidDrop-windows-x64.zip)** ·
 **[Linux](https://github.com/sothearasao/droiddrop/releases/latest/download/DroidDrop-linux-x64.tar.gz)** ·

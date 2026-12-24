@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to transfer files from Android to Windows (2026)</title>
+<link rel="canonical" href="https://sothearasao.github.io/droiddrop/android-to-windows/">
+<meta name="description" content="Four free ways to move files between an Android phone and a Windows PC: File Explorer, Quick Share, LocalSend and DroidDrop. When to use each, and fixes when the phone does not show up.">
+<meta property="og:title" content="How to transfer files from Android to Windows (2026)"><meta property="og:description" content="Four free ways to move files between an Android phone and a Windows PC: File Explorer, Quick Share, LocalSend and DroidDrop. When to use each, and fixes when the phone does not show up."><meta property="og:image" content="https://sothearasao.github.io/droiddrop/media/share.jpg"><meta property="og:url" content="https://sothearasao.github.io/droiddrop/android-to-windows/"><meta property="og:type" content="article">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../media/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap">
+<link rel="stylesheet" href="../guide.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How to transfer files from Android to Windows", "description": "Four free ways to move files between an Android phone and a Windows PC: File Explorer, Quick Share, LocalSend and DroidDrop. When to use each, and fixes when the phone does not show up.", "image": "https://sothearasao.github.io/droiddrop/media/share.jpg", "datePublished": "2026-12-24", "author": {"@type": "Person", "name": "sothearasao", "url": "https://github.com/sothearasao"}, "mainEntityOfPage": "https://sothearasao.github.io/droiddrop/android-to-windows/"}</script>
+</head>
+<body>
+<header><a class="logo" href="../"><img src="../media/icon.webp" alt="" width="32" height="32">DroidDrop</a><a href="../#install">Download</a></header>
+<main>
+<h1>How to transfer files from Android to Windows</h1>
+<p class="lead">Windows can already open an Android phone over USB, and that is enough for many people. Here is when to use it, and what to use when it is slow, stops, or you have no cable. I make one of these tools, so I say where the others are better.</p>
+<h2>Which one to use</h2>
+<div class="scroll"><table>
+<thead><tr><th>You want to</th><th>Use</th><th>Connects by</th></tr></thead>
+<tbody>
+<tr><td>Copy some files with a cable and install nothing</td><td>File Explorer</td><td>USB</td></tr>
+<tr><td>Send a few files without a cable</td><td>Quick Share or LocalSend</td><td>Wi-Fi</td></tr>
+<tr><td>Move big folders that must arrive whole</td><td>DroidDrop</td><td>USB or Wi-Fi</td></tr>
+</tbody></table></div>
+
+<h2>File Explorer: nothing to install</h2>
+<ol><li>Plug in the phone and unlock it.</li><li>Open the USB notification on the phone and choose <strong>File transfer</strong>.</li><li>In File Explorer, open <strong>This PC</strong>, then your phone, then its internal storage.</li></ol>
+<p>Camera photos are in <code>DCIM</code>. This works well for a handful of files. With thousands of small files, or if the cable moves, you may have to work out yourself what was copied.</p>
+
+<h2>Quick Share: Google's own way without a cable</h2>
+<p><a href="https://www.android.com/better-together/quick-share-app/">Quick Share for Windows</a> is free and works with the Share button already on your phone. Choose it if you mostly send a photo or two.</p>
+
+<h2>LocalSend: for a mix of devices</h2>
+<p><a href="https://localsend.org">LocalSend</a> is free and open source, and also runs on iPhone, Mac and Linux. Open it on both devices on the same Wi-Fi, pick files, and tap the other device.</p>
+
+<h2>DroidDrop: big folders, by cable or Wi-Fi</h2>
+<video src="../media/carry.mp4" poster="../media/carry.webp" width="1600" height="900" controls muted playsinline preload="none" aria-label="A transfer in DroidDrop carries on after the phone is unplugged, and a damaged file is repaired"></video>
+<p><a href="../">DroidDrop</a> is the one I make. It is free and open source. It shows your PC and your phone side by side, carries on after an interruption, skips files that already arrived, and can compare every file afterwards.</p>
+<p class="soft">It is an early version. The Windows app passes its tests on real Windows with simulated phones, but it has not been tried with a real phone yet. If you try it, <a href="https://github.com/sothearasao/droiddrop/issues">tell me how it went</a>.</p>
+<ol><li><a href="../#install">Download</a> the zip, unpack it and open DroidDrop. Windows may warn you, because the app is not signed: click <strong>More info</strong>, then <strong>Run anyway</strong>.</li><li><strong>For Wi-Fi,</strong> install the Android app, tap <strong>Pair a computer</strong>, and type the code on the PC.</li><li><strong>For USB,</strong> click <strong>Set up USB</strong>, and turn on USB debugging in the phone's Developer options.</li></ol>
+<p><a class="btn" href="../#install">Download DroidDrop</a></p>
+
+<h2>If Windows does not show your phone</h2>
+<ul><li><strong>Unlock the phone,</strong> and choose File transfer in its USB notification. It often starts in charging mode.</li><li><strong>Try another cable or port.</strong> Many cables only charge.</li><li><strong>For USB debugging,</strong> some phones need a driver from their maker.</li><li><strong>For Wi-Fi,</strong> put both devices on the same network. Guest, office and school networks often keep devices apart.</li></ul>
+</main>
+<footer>Written by the developer of DroidDrop, December 2026. Something wrong or out of date? <a href="https://github.com/sothearasao/droiddrop/issues">Say so on GitHub</a>. Not affiliated with Google, Apple or Microsoft.</footer>
+</body>
+</html>

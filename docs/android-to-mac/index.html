@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to transfer files from Android to Mac (2026)</title>
+<link rel="canonical" href="https://sothearasao.github.io/droiddrop/android-to-mac/">
+<meta name="description" content="Android File Transfer is no longer offered by Google. Four free ways to move files between an Android phone and a Mac, over USB or Wi-Fi, and when to use each.">
+<meta property="og:title" content="How to transfer files from Android to Mac (2026)"><meta property="og:description" content="Android File Transfer is no longer offered by Google. Four free ways to move files between an Android phone and a Mac, over USB or Wi-Fi, and when to use each."><meta property="og:image" content="https://sothearasao.github.io/droiddrop/media/share.jpg"><meta property="og:url" content="https://sothearasao.github.io/droiddrop/android-to-mac/"><meta property="og:type" content="article">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../media/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap">
+<link rel="stylesheet" href="../guide.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How to transfer files from Android to Mac", "description": "Android File Transfer is no longer offered by Google. Four free ways to move files between an Android phone and a Mac, over USB or Wi-Fi, and when to use each.", "image": "https://sothearasao.github.io/droiddrop/media/share.jpg", "datePublished": "2026-12-24", "author": {"@type": "Person", "name": "sothearasao", "url": "https://github.com/sothearasao"}, "mainEntityOfPage": "https://sothearasao.github.io/droiddrop/android-to-mac/"}</script>
+</head>
+<body>
+<header><a class="logo" href="../"><img src="../media/icon.webp" alt="" width="32" height="32">DroidDrop</a><a href="../#install">Download</a></header>
+<main>
+<h1>How to transfer files from Android to Mac</h1>
+<p class="lead">Google no longer offers Android File Transfer, and a Mac does not show an Android phone in Finder by itself. These free tools fill the gap. I make one of them, so I say where the others are better.</p>
+<h2>Which one to use</h2>
+<div class="scroll"><table>
+<thead><tr><th>You want to</th><th>Use</th><th>Connects by</th></tr></thead>
+<tbody>
+<tr><td>Browse the phone and copy with a cable, with little setup</td><td>OpenMTP</td><td>USB</td></tr>
+<tr><td>Send a few files, also to iPhone or Windows</td><td>LocalSend</td><td>Wi-Fi</td></tr>
+<tr><td>Move big folders that must arrive whole, by cable or Wi-Fi</td><td>DroidDrop</td><td>USB or Wi-Fi</td></tr>
+<tr><td>Send one or two photos and nothing else</td><td>Google Drive or Google Photos</td><td>Internet</td></tr>
+</tbody></table></div>
+
+<h2>OpenMTP: a cable and nothing on the phone</h2>
+<p><a href="https://github.com/ganeshrvel/openmtp">OpenMTP</a> is free and open source, and the closest thing to the old Android File Transfer. It shows your Mac and your phone side by side.</p>
+<ol><li>Install OpenMTP on the Mac and plug in the phone.</li><li>On the phone, open the USB notification and choose <strong>File transfer</strong>.</li><li>Drag files between the two sides.</li></ol>
+<p>It uses MTP, so you do not need USB debugging. That makes it easier to set up than DroidDrop over USB.</p>
+
+<h2>LocalSend: quick sharing between many kinds of devices</h2>
+<p><a href="https://localsend.org">LocalSend</a> is free and open source, and also runs on iPhone, Windows and Linux. Open it on both devices on the same Wi-Fi, pick files, and tap the other device. It sends files you choose; its own description does not mention browsing the other device's folders.</p>
+
+<h2>DroidDrop: big folders, by cable or Wi-Fi</h2>
+<video src="../media/demo.mp4" poster="../media/demo.webp" width="1920" height="1080" controls muted playsinline preload="none" aria-label="Dragging a folder from a Mac to an Android phone in DroidDrop"></video>
+<p><a href="../">DroidDrop</a> is the one I make. It is free and open source, and it is an early version. Use it when a transfer is large enough that something may go wrong:</p>
+<ul><li>If the cable comes out, it waits and carries on.</li><li>If you send the same folder again, it skips what already arrived.</li><li>It can compare every file afterwards and send again any that differ.</li></ul>
+<h3>Over Wi-Fi</h3>
+<ol><li>Install DroidDrop on the <a href="../#install">Mac and the phone</a>.</li><li>On the phone, turn on receiving and tap <strong>Pair a computer</strong>.</li><li>On the Mac, click <strong>Pair</strong> and type the code. You do this once.</li><li>Open <strong>Files</strong> and drag between the two sides.</li></ol>
+<h3>Over USB</h3>
+<ol><li>On the Mac, install adb: <code>brew install android-platform-tools</code></li><li>On the phone, open Settings, then About phone, and tap <strong>Build number</strong> seven times. Developer options appear.</li><li>In Developer options, turn on <strong>USB debugging</strong>. Plug in the cable and tap <strong>Allow</strong>.</li><li>Open <strong>Files</strong> in DroidDrop. No phone app is needed.</li></ol>
+<p class="soft">USB debugging lets a computer you approve control much of the phone. Turn it off again when you are done.</p>
+<p><a class="btn" href="../#install">Download DroidDrop</a></p>
+
+<h2>If the Mac does not see your phone</h2>
+<ul><li><strong>Try another cable.</strong> Many cables only charge.</li><li><strong>Unlock the phone</strong> and look for a question on its screen.</li><li><strong>For OpenMTP,</strong> choose File transfer in the USB notification. Close other apps that use the phone.</li><li><strong>For Wi-Fi,</strong> put both devices on the same network. Guest, office and school networks often keep devices apart. Your phone's own hotspot gets around that.</li><li><strong>If the phone keeps disconnecting on Wi-Fi,</strong> its battery saver may be cutting the app off. On OnePlus, OPPO and realme, open the app's Battery usage and choose Allow background activity.</li></ul>
+
+<h2>How fast is it?</h2>
+<p>The cable matters more than the app. A USB 2.0 connection tops out around 40 MB/s, so 10 GB takes at least four minutes. On my OnePlus I measured 38 MB/s over USB 2.0 and 9 MB/s over an ordinary Wi-Fi. Sending phone and Mac through the same router uses the air twice, so a hotspot can be faster.</p>
+</main>
+<footer>Written by the developer of DroidDrop, December 2026. Something wrong or out of date? <a href="https://github.com/sothearasao/droiddrop/issues">Say so on GitHub</a>. Not affiliated with Google, Apple or Microsoft.</footer>
+</body>
+</html>
