@@ -1,0 +1,80 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f7f5, #1d1f1e); --side: light-dark(#e7eeea, #262a28); --list: light-dark(#fff, #1a1c1b);
+  --stripe: light-dark(#f3f7f5, #232625); --ink: light-dark(#16211d, #eceeed); --soft: light-dark(#5b6964, #a2aaa6);
+  --line: light-dark(#d7dfdb, #353a38); --brand: light-dark(#1f6f5c, #69c2a1); --on: light-dark(#fff, #10201a);
+  --pick: light-dark(#cfe5dc, #2f5b4c); --warn: light-dark(#a04a00, #f0a35e);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; display: grid; grid-template-columns: 224px minmax(0, 1fr); background: var(--bg); color: var(--ink); font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, "Noto Sans", sans-serif; user-select: none; }
+h1, h2, p, ul, ol { margin: 0; padding: 0; } ul, ol { list-style: none; }
+button, input { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); background: var(--list); border-radius: 8px; min-height: 34px; padding: 0 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--brand); }
+button:disabled { opacity: .45; cursor: default; }
+.main, .move:not(:disabled) { background: var(--brand); border-color: var(--brand); color: var(--on); font-weight: 600; }
+.main:hover, .move:hover:not(:disabled) { filter: brightness(1.08); }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.icon { width: 32px; min-height: 32px; padding: 0; display: grid; place-items: center; border-color: transparent; background: none; flex: none; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+aside { background: var(--side); display: flex; flex-direction: column; gap: 8px; padding: 16px 12px 12px; min-height: 0; overflow: auto; }
+aside h2 { font-size: 12px; color: var(--soft); padding: 0 8px; }
+#phones li { display: flex; align-items: center; gap: 6px; border-radius: 9px; padding-right: 8px; }
+#phones li[aria-current] { background: var(--pick); }
+#phones li:not([aria-current]):hover { background: light-dark(#0001, #fff1); }
+#phones .pick { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; text-align: left; background: none; border: 0; padding: 8px; }
+#phones svg { color: var(--brand); } #phones .away svg { color: var(--soft); }
+#phones b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#phones small { display: block; color: var(--soft); font-size: 12px; }
+#phones .pick span { min-width: 0; }
+#phones .small { min-height: 28px; padding: 0 10px; font-size: 13px; }
+.none { color: var(--soft); padding: 8px; }
+.low { margin-top: auto; display: grid; gap: 10px; }
+#usb { display: grid; gap: 8px; font-size: 12.5px; color: var(--soft); padding: 0 4px; user-select: text; }
+#more summary { cursor: pointer; padding: 6px 4px; color: var(--soft); }
+#more label { display: flex; gap: 8px; align-items: start; padding: 6px 4px; font-size: 13px; }
+#more input { accent-color: var(--brand); margin: 3px 0 0; }
+#more button { width: 100%; margin-top: 6px; } #version { color: var(--soft); font-size: 12px; padding: 8px 4px 0; }
+
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.bar { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--side); }
+.bar > div { flex: 1; min-width: 0; } .bar p { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.bar ul { max-height: 96px; overflow: auto; color: var(--warn); font-size: 13px; user-select: text; }
+progress { width: 100%; height: 6px; margin-top: 6px; display: block; appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: var(--line); }
+progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-progress-value { background: var(--brand); } progress::-moz-progress-bar { background: var(--brand); }
+
+.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.pane { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pane + .pane { border-left: 1px solid var(--line); }
+.pane header, .pane footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+.title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title select { font: inherit; font-weight: 600; color: var(--brand); background: transparent; border: 0; max-width: 100%; min-height: 32px; cursor: pointer; } .title option { background: var(--list); color: var(--ink); }
+input[type=search], dialog input { width: 130px; min-width: 60px; min-height: 32px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--list); }
+.pane nav { display: flex; align-items: center; padding: 0 8px 6px; } .pane ol { display: flex; overflow-x: auto; scrollbar-width: none; }
+.pane li { display: flex; align-items: center; white-space: nowrap; } .pane li + li::before { content: "›"; color: var(--soft); }
+.pane li button { background: none; border: 0; min-height: 26px; padding: 0 6px; color: var(--brand); } .pane li:last-child button { color: var(--ink); font-weight: 600; }
+.cols, .row { display: grid; grid-template-columns: minmax(0, 1fr) 78px 96px; align-items: center; }
+.cols { border-block: 1px solid var(--line); padding: 0 12px; }
+.cols button { border: 0; background: none; text-align: left; padding: 0; min-height: 28px; font-size: 12.5px; font-weight: 600; } .cols [aria-sort=ascending]::after { content: " ▴"; } .cols [aria-sort=descending]::after { content: " ▾"; }
+.list { flex: 1; overflow: auto; background: var(--list); padding: 6px 8px; outline-offset: -2px; }
+.row { min-height: 32px; padding: 0 4px; border-radius: 6px; content-visibility: auto; contain-intrinsic-height: 32px; }
+.row:nth-child(even) { background: var(--stripe); }
+.row[aria-selected=true] { background: var(--pick); }
+.list:focus-visible .row.at { box-shadow: inset 0 0 0 1px var(--brand); }
+.row.into { background: var(--pick); box-shadow: inset 0 0 0 2px var(--brand); }
+.row > span { color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row > .name { color: inherit; display: flex; gap: 8px; align-items: center; min-width: 0; } .name i { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.name .dir { fill: light-dark(#4aa7dc, #6cbfee); stroke: none; } .name svg { color: var(--soft); }
+.empty { position: absolute; inset: 40% 24px auto; text-align: center; color: var(--soft); display: grid; gap: 12px; justify-items: center; } .empty b { color: var(--ink); font-size: 17px; }
+.pane footer { margin-top: auto; border-top: 1px solid var(--line); min-height: 56px; } .pane footer span { flex: 1; min-width: 0; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hint { position: absolute; inset: 5px; border: 3px solid var(--brand); border-radius: 10px; background: color-mix(in srgb, var(--brand) 12%, transparent); pointer-events: none; display: grid; place-items: end center; padding-bottom: 64px; }
+.hint.row-only { border-color: transparent; background: none; } .hint b { background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 20px; }
+
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); padding: 24px; width: min(420px, 90vw); } dialog::backdrop { background: #0007; }
+dialog form { display: grid; gap: 14px; } dialog h1 { font-size: 20px; } dialog label { display: grid; gap: 5px; font-weight: 600; } dialog input { width: 100%; min-height: 38px; }
+dialog form > div { display: flex; justify-content: end; gap: 8px; } .error { color: var(--warn); } .error:empty { display: none; }
+@media (max-width: 760px) { body { grid-template-columns: 180px minmax(0, 1fr); } .cols, .row { grid-template-columns: minmax(0, 1fr) 72px; } .cols button:last-child, .row > span:last-child { display: none; } }
+@media (forced-colors: active) { .row[aria-selected=true] { outline: 2px solid Highlight; } }

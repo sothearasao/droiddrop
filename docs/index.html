@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DroidDrop: move files between your computer and Android phone</title>
+<meta name="description" content="Free, open source apps for Mac, Windows, Linux and Android that move files both ways over USB or Wi-Fi.">
+<meta property="og:title" content="DroidDrop: move files between your computer and Android phone">
+<meta property="og:description" content="For Mac, Windows, Linux and Android. Free and open source.">
+<meta property="og:image" content="https://sothearasao.github.io/droiddrop/media/share.jpg">
+<meta property="og:url" content="https://sothearasao.github.io/droiddrop/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#e4eee9">
+<link rel="icon" href="media/icon.png">
+<link rel="apple-touch-icon" href="media/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap">
+<style>
+:root {
+  --ground: #e4eee9; --paper: #f7faf8; --ink: #12342b; --soft: #44635a; --line: #c5d6ce;
+  --green: #1c6351; --green-hi: #154e40; --night: #14201c; --night-soft: #a9c0b7; --mint: #69c2a1;
+  --gut: clamp(20px, 5.5vw, 80px); --gap: clamp(72px, 10vw, 136px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 18px/1.55 "Schibsted Grotesk", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+img, video { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-underline-offset: 4px; }
+h1, h2, h3, p { margin: 0; text-wrap: pretty; }
+h1, h2 { text-wrap: balance; letter-spacing: -.035em; line-height: 1.04; font-weight: 700; }
+h1 { font-size: clamp(42px, 5.6vw, 78px); }
+h2 { font-size: clamp(34px, 4.4vw, 60px); }
+h3 { font-size: 21px; line-height: 1.3; letter-spacing: -.01em; font-weight: 650; }
+code { font: 500 .86em ui-monospace, "SF Mono", Menlo, monospace; background: rgb(18 52 43 / .08); padding: .16em .42em; border-radius: 5px; }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 6px; }
+.wrap { max-width: 1440px; margin-inline: auto; padding-inline: var(--gut); }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 16px; top: 16px; z-index: 9; background: var(--paper); padding: 10px 16px; }
+.lead { font-size: clamp(19px, 1.7vw, 24px); line-height: 1.45; color: var(--soft); max-width: 36em; }
+
+header { position: sticky; top: 0; z-index: 5; background: var(--ground); }
+header .wrap { display: flex; align-items: center; gap: 32px; height: 72px; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: -.02em; text-decoration: none; margin-right: auto; }
+nav { display: flex; gap: 28px; } nav a { text-decoration: none; font-weight: 500; font-size: 16px; } nav a:hover { text-decoration: underline; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 0 26px; border-radius: 12px; font-weight: 650; text-decoration: none; background: var(--green); color: #fff; transition: background .15s, transform .15s; }
+.btn:hover { background: var(--green-hi); } .btn:active { transform: translateY(1px); }
+.btn--quiet { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); } .btn--quiet:hover { background: var(--ink); color: var(--ground); }
+.btn--small { min-height: 42px; padding: 0 18px; font-size: 16px; border-radius: 10px; }
+.btns { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.hero { padding-top: clamp(36px, 5vw, 72px); }
+.hero__text { display: grid; grid-template-columns: 7fr 5fr; gap: 32px 64px; align-items: end; }
+.hero__text .btns { margin-top: 28px; }
+.film { position: relative; margin-top: clamp(32px, 4vw, 56px); }
+.film video { width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; background: #d3e3dc; }
+.film button { position: absolute; right: 16px; bottom: 16px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--ink); color: #fff; font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; }
+.film button:hover { background: var(--green); }
+
+section { padding-top: var(--gap); }
+.two { display: grid; grid-template-columns: 5fr 7fr; gap: 40px 72px; align-items: center; }
+.two h2 { margin-bottom: 20px; }
+.shot { border-radius: 14px; width: 100%; box-shadow: 0 24px 60px -24px rgb(18 52 43 / .5); }
+
+.carry { background: var(--paper); margin-top: var(--gap); padding: var(--gap) 0; }
+.carry__head { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 64px; align-items: end; margin-bottom: 48px; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px 48px; margin-top: 48px; }
+.facts p { color: var(--soft); margin-top: 6px; }
+
+.carry .film, .carry__head + .film { margin-top: 0; }
+.carry__head { margin-bottom: 40px; } #phone .film video, .carry .film video, .night .film video { aspect-ratio: auto; height: auto; }
+.pair { display: grid; grid-template-columns: 5fr 7fr; gap: 56px 32px; margin-top: 56px; } .pair h3 { margin-top: 20px; } .pair p { color: var(--soft); margin-top: 4px; } .pair .film { margin-top: 0; }
+.stack { display: grid; gap: 48px; align-content: space-between; }
+.film button { opacity: .92; }
+.night { background: var(--night); color: #eef5f2; padding: var(--gap) 0; margin-top: var(--gap); }
+.night .lead { color: var(--night-soft); } .night .film { margin-top: 0; } .night .note { color: var(--night-soft); font-size: 16px; margin-top: 20px; max-width: 34em; }
+.desks { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
+
+.scroll { overflow-x: auto; margin-top: 40px; }
+table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 17px; }
+th, td { text-align: left; padding: 17px 20px 17px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { font-size: 19px; font-weight: 650; } tbody th { font-weight: 500; color: var(--soft); width: 24%; }
+.us { font-weight: 650; color: var(--green); }
+.after { margin-top: 24px; color: var(--soft); max-width: 48em; }
+
+.install { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 44px; }
+.install > div { background: var(--paper); border-radius: 16px; padding: clamp(24px, 3vw, 44px); display: flex; flex-direction: column; }
+.install h3 { font-size: 28px; letter-spacing: -.025em; } .install .need { color: var(--soft); }
+.install ol { padding-left: 1.2em; margin: 22px 0 28px; } .install li { padding-left: 6px; margin-bottom: 12px; }
+.install .btns { margin-top: auto; align-items: center; } .more { margin-left: 8px; font-size: 16px; }
+
+.faq { display: grid; grid-template-columns: 4fr 8fr; gap: 32px 64px; }
+details { border-bottom: 1px solid var(--line); } details:first-child { border-top: 1px solid var(--line); }
+summary { cursor: pointer; padding: 20px 40px 20px 0; font-weight: 650; font-size: 20px; list-style: none; position: relative; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; position: absolute; right: 6px; top: 14px; font-size: 28px; font-weight: 400; } details[open] summary::after { content: "\2212"; }
+details p { padding: 0 40px 24px 0; color: var(--soft); max-width: 44em; }
+
+footer { background: var(--green); color: #fff; margin-top: var(--gap); padding: var(--gap) 0 32px; }
+.end { display: grid; grid-template-columns: 7fr 5fr; gap: 28px 64px; align-items: end; }
+footer .btn { background: #fff; color: var(--ink); } footer .btn:hover { background: var(--ground); }
+footer .btn--quiet { background: none; color: #fff; box-shadow: inset 0 0 0 1.5px #fff; } footer .btn--quiet:hover { background: #fff; color: var(--ink); }
+footer p { color: #d7ebe3; } .end .btns { margin-top: 24px; }
+.legal { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: var(--gap); font-size: 15px; color: #d7ebe3; }
+footer :focus-visible, .night :focus-visible { outline-color: var(--mint); }
+
+@media (max-width: 960px) {
+  .hero__text, .two, .carry__head, .faq, .end, .install, .pair, .desks { grid-template-columns: 1fr; }
+  .facts { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  nav { display: none; }
+  .hero .btn, .install .btn, .end .btn { width: 100%; }
+  .film { margin-inline: calc(var(--gut) * -1); } .film video { border-radius: 0; }
+  .film button { position: static; margin: 12px var(--gut) 0; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#top">Skip to content</a>
+<header>
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="media/icon.webp" alt="" width="34" height="34">DroidDrop</a>
+    <nav aria-label="Main">
+      <a href="#phone">On the phone</a>
+      <a href="#compare">Compare</a>
+      <a href="#questions">Questions</a>
+      <a href="https://github.com/sothearasao/droiddrop">GitHub</a>
+    </nav>
+    <a class="btn btn--small" href="#install">Download</a>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero wrap">
+    <div class="hero__text">
+      <h1>Move files between your computer and Android phone</h1>
+      <div>
+        <p class="lead">Drag them across, either way, over USB or Wi-Fi. For Mac, Windows and Linux. Free and open source, with no account.</p>
+        <div class="btns">
+          <a class="btn" href="#install">Download</a>
+          <a class="btn btn--quiet" href="media/tour.mp4">Watch the full tour, 2 min</a>
+        </div>
+      </div>
+    </div>
+    <div class="film" data-film>
+      <video src="media/demo.mp4" poster="media/demo.webp" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="A folder is dragged from the Mac side to the phone side of the DroidDrop window. Then phone photos are dropped into a Mac folder, and a video is dragged from the phone to Finder."></video>
+      <button type="button">Play</button>
+    </div>
+  </div>
+
+  <section class="wrap">
+    <div class="two">
+      <div>
+        <h2>Drop files exactly where you want them</h2>
+        <p class="lead">Your computer is on the left and your phone is on the right. Drop onto a folder and it goes inside. On a Mac you can also drag from the phone straight to Finder.</p>
+      </div>
+      <img class="shot" src="media/drop.webp" width="1440" height="760" loading="lazy" alt="Three phone photos being dropped onto the folder named From phone, which is highlighted in green">
+    </div>
+  </section>
+
+  <div class="carry">
+    <div class="wrap">
+      <div class="carry__head">
+        <h2>Pull the cable. It carries on.</h2>
+        <p class="lead">Plug the phone back in and the transfer continues. If you stopped it yourself, send again and only the missing files go.</p>
+      </div>
+      <div class="film" data-film><video src="media/carry.mp4" poster="media/carry.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="A folder is being sent. The phone is unplugged and the window says to plug it in again. The transfer then continues. A second send finds one damaged file and repairs it."></video><button type="button">Play</button></div>
+      <div class="facts">
+        <div><h3>Waits five minutes</h3><p>That is how long you have to plug the cable back in before it gives up.</p></div>
+        <div><h3>Repairs damaged files</h3><p>It can compare every file afterwards and send again any that differ.</p></div>
+        <div><h3>Checked on a real phone</h3><p>A 47 GB folder of 6,247 files was completed over USB from a Mac, and every file matched the original.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="wrap" id="phone">
+    <div class="carry__head">
+      <h2>Send from your phone too</h2>
+      <p class="lead">Open the Files tab, tick what you want and send it. It lands in Downloads on your computer.</p>
+    </div>
+    <div class="film" data-film><video src="media/send.mp4" poster="media/send.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="On the phone, three photos are ticked in the Files tab and sent. The computer shows that three files arrived."></video><button type="button">Play</button></div>
+    <div class="pair">
+      <div>
+        <div class="film" data-film><video src="media/share.mp4" poster="media/share.webp" width="800" height="900" muted loop playsinline preload="none" aria-label="In the phone’s Files app, two photos are selected and shared with Send to computer."></video><button type="button">Play</button></div>
+        <h3>Works from any app</h3><p>Tap Share, then Send to computer.</p>
+      </div>
+      <div class="stack">
+        <div><div class="film" data-film><video src="media/browse.mp4" poster="media/browse.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="The computer allows the phone to browse. The phone opens the computer’s Pictures folder and gets two files."></video><button type="button">Play</button></div>
+        <h3>Pick up files from your computer</h3><p>Only if you allow it, and only from your usual folders, such as Documents and Pictures.</p></div>
+        <div><div class="film" data-film><video src="media/pair.mp4" poster="media/pair.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="A code on the phone is typed on the computer. The computer then shows the phone’s folders."></video><button type="button">Play</button></div>
+        <h3>Pair once</h3><p>Type a code one time. After that the phone connects by itself on the same Wi-Fi.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="night">
+    <div class="wrap two two--even">
+      <div>
+        <h2>Someone nearby has an iPhone?</h2>
+        <p class="lead">They scan a code and a page opens. They can save your files and send theirs back, with nothing to install.</p>
+        <p class="note">This is a new feature. It has been tested in a browser that acts like an iPhone, not yet on a real one. It is not AirDrop.</p>
+      </div>
+      <div class="film" data-film><video src="media/iphone.mp4" poster="media/iphone.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="The Android phone shows a code. On the iPhone page, Anna types a name, receives a photo and sends one back, which the Android phone accepts."></video><button type="button">Play</button></div>
+    </div>
+  </div>
+
+  <section class="wrap">
+    <div class="carry__head">
+      <h2>At home on Windows and Linux</h2>
+      <p class="lead">The same two sides in a light, single program. You can drop files in from File Explorer or your file manager.</p>
+    </div>
+    <div class="desks">
+      <img class="shot" src="media/windows.webp" width="960" height="680" loading="lazy" alt="DroidDrop running on Windows, with the computer's Downloads folder beside the phone's storage">
+      <img class="shot" src="media/linux.webp" width="1120" height="738" loading="lazy" alt="DroidDrop running on Linux, with the computer's Downloads folder beside the phone's storage">
+    </div>
+  </section>
+
+  <section class="wrap" id="compare">
+    <h2>How it compares</h2>
+    <div class="scroll" tabindex="0" role="region" aria-label="Comparison table">
+      <table>
+        <thead><tr><td></td><th scope="col" class="us">DroidDrop</th><th scope="col">LocalSend</th><th scope="col">OpenMTP</th><th scope="col">MacDroid</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Price</th><td class="us">Free</td><td>Free</td><td>Free</td><td>Free version, paid PRO</td></tr>
+          <tr><th scope="row">Open source</th><td class="us">Yes, GPL-3.0</td><td>Yes, Apache-2.0</td><td>Yes, MIT</td><td>Not stated</td></tr>
+          <tr><th scope="row">Connects by</th><td class="us">USB and Wi-Fi</td><td>Local network</td><td>USB</td><td>USB and Wi-Fi</td></tr>
+          <tr><th scope="row">Computer and phone side by side</th><td class="us">Yes</td><td>Not stated</td><td>Yes</td><td>Not stated</td></tr>
+          <tr><th scope="row">Also runs on</th><td class="us">Windows, Linux</td><td>iPhone, Windows, Linux</td><td>Mac only</td><td>Mac only</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="after">Checked on each project's own site in December 2026. If you mainly share with iPhones, or between two computers, LocalSend is the better choice.</p>
+  </section>
+
+  <section class="wrap" id="install">
+    <h2>Install it</h2>
+    <div class="install">
+      <div>
+        <h3>Mac</h3>
+        <p class="need">macOS 13 or later, Apple silicon or Intel</p>
+        <ol>
+          <li>Unzip it and move DroidDrop to Applications.</li>
+          <li>Open it. macOS blocks it the first time, because the app is not registered with Apple.</li>
+          <li>Go to System Settings, then Privacy &amp; Security, and click Open Anyway.</li>
+          <li>For USB, install adb: <code>brew install android-platform-tools</code></li>
+        </ol>
+        <div class="btns"><a class="btn" href="https://github.com/sothearasao/droiddrop/releases/latest/download/DroidDrop-mac.zip">Download for Mac</a></div>
+      </div>
+      <div>
+        <h3>Windows</h3>
+        <p class="need">Windows 10 or later</p>
+        <ol>
+          <li>Unzip it anywhere and open DroidDrop.</li>
+          <li>Windows may warn you, because the app is not signed. Click More info, then Run anyway.</li>
+          <li>For USB, click Set up USB in the app. It downloads adb from Google. Some phones also need their maker's USB driver.</li>
+        </ol>
+        <div class="btns"><a class="btn" href="https://github.com/sothearasao/droiddrop/releases/latest/download/DroidDrop-windows-x64.zip">Download for Windows</a><a class="more" href="https://github.com/sothearasao/droiddrop/releases/latest/download/DroidDrop-windows-arm64.zip">ARM version</a></div>
+      </div>
+      <div>
+        <h3>Linux</h3>
+        <p class="need">Needs Chrome, Chromium, Edge or Brave for its window</p>
+        <ol>
+          <li>Unpack it and run <code>./install.sh</code></li>
+          <li>Open DroidDrop from your applications.</li>
+          <li>For USB, install adb, for example: <code>sudo apt install adb</code></li>
+        </ol>
+        <div class="btns"><a class="btn" href="https://github.com/sothearasao/droiddrop/releases/latest/download/DroidDrop-linux-x64.tar.gz">Download for Linux</a><a class="more" href="https://github.com/sothearasao/droiddrop/releases/latest/download/DroidDrop-linux-arm64.tar.gz">ARM version</a></div>
+      </div>
+      <div>
+        <h3>Android phone</h3>
+        <p class="need">Android 11 or later</p>
+        <ol>
+          <li><strong>For Wi-Fi:</strong> open the APK on your phone and allow the install.</li>
+          <li>Turn on receiving, tap Pair a computer, and type the code on your computer.</li>
+          <li><strong>For USB:</strong> no phone app needed. Turn on USB debugging in Developer options and plug in the cable.</li>
+        </ol>
+        <div class="btns"><a class="btn" href="https://github.com/sothearasao/droiddrop/releases/latest/download/DroidDrop-android.apk">Get the Android app</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap faq" id="questions">
+    <h2>Questions</h2>
+    <div>
+      <details open><summary>Is it finished?</summary><p>It is an early version made by one person. On a real OnePlus phone and a Mac, files went both ways over USB and Wi-Fi and every one matched, even with the phone’s screen off. Dragging in the window, sending from the phone’s own app, and the Windows and Linux versions have been tested only with simulated phones so far. Keep a copy of anything important, and report what goes wrong on GitHub.</p></details>
+      <details><summary>Do my files go through the internet?</summary><p>No. They go over your cable or your own network, straight from one device to the other. Wi-Fi transfers between your computer and phone are encrypted. Sharing with an iPhone is not, unless you use the temporary hotspot.</p></details>
+      <details><summary>Why does the Android app ask for access to all files?</summary><p>So it can save into any folder you choose and show your folders to your computer. If you say no, it saves in its own folder instead.</p></details>
+      <details><summary>What happens to files with the same name?</summary><p>On your computer, both are kept and the new one gets a number. On the phone, a different file with the same name is replaced.</p></details>
+      <details><summary>Why does my phone stop being connected?</summary><p>Some phones cut apps off to save battery. On OnePlus, OPPO and realme, open App info for DroidDrop, then Battery usage, and choose Allow background activity instead of Smart mode. On a OnePlus this kept Wi-Fi connected with the app closed and the screen off.</p></details>
+      <details><summary>Is USB or Wi-Fi faster?</summary><p>USB is usually faster. The test phone reached about 38 MB/s over USB 2.0 and 9 MB/s on the Wi-Fi it was on. On Wi-Fi your router sets the limit. Connecting your computer to the phone's 5 GHz hotspot can help.</p></details>
+      <details><summary>How were the videos made?</summary><p>They are recordings of the real apps with sample files, using a simulated USB phone and an Android emulator. USB speed is limited to 40 MB/s or less. Waiting is cut short, and moving between folders is sped up.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="end">
+      <h2>Free to use, and free to change</h2>
+      <div>
+        <p>The code for every app is on GitHub. A star or a bug report helps a lot.</p>
+        <div class="btns">
+          <a class="btn" href="https://github.com/sothearasao/droiddrop">See the code</a>
+          <!-- Donate: add your page here once it exists.
+          <a class="btn btn--quiet" href="https://ko-fi.com/YOUR_NAME">Donate</a> -->
+          <a class="btn btn--quiet" href="https://github.com/sothearasao/droiddrop/issues">Report a problem</a>
+        </div>
+      </div>
+    </div>
+    <div class="legal"><span>DroidDrop, GPL-3.0</span><span>Not affiliated with Google, Apple or Microsoft. Android is a trademark of Google LLC. Mac and iPhone are trademarks of Apple Inc. Windows is a trademark of Microsoft.</span></div>
+  </div>
+</footer>
+<script>
+// Each clip plays while it is on screen, unless the visitor stopped it or prefers less motion.
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const seen = new IntersectionObserver(es => es.forEach(e => {
+  const v = e.target; if (e.isIntersecting && !calm && !v.stopped) v.play().catch(() => {}); else if (!e.isIntersecting) v.pause();
+}), { threshold: .35 });
+document.querySelectorAll("[data-film]").forEach(f => {
+  const v = f.querySelector("video"), b = f.querySelector("button"), label = () => b.textContent = v.paused ? "Play" : "Pause";
+  v.addEventListener("play", label); v.addEventListener("pause", label);
+  b.addEventListener("click", () => { v.stopped = !v.paused; v.paused ? v.play() : v.pause(); }); seen.observe(v);
+});
+</script>
+</body>
+</html>

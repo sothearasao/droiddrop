@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/link_tag"
+    android:requireDeviceUnlock="false">
+    <aid-group android:category="other" android:description="@string/link_tag">
+        <!-- The standard name for an NFC tag that holds a link. -->
+        <aid-filter android:name="D2760000850101" />
+    </aid-group>
+</host-apdu-service>

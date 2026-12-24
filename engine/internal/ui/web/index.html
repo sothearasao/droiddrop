@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DroidDrop</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside>
+  <h2>Phones</h2>
+  <ul id="phones"></ul>
+  <div class="low">
+    <div id="usb" hidden><p></p><button id="get-adb" type="button">Set up USB</button></div>
+    <button id="pair" type="button">Pair over Wi-Fi</button>
+    <details id="more">
+      <summary>Settings</summary>
+      <label id="browse-row"><input type="checkbox" id="browse"> <span></span></label>
+      <label><input type="checkbox" id="verify"> <span>Compare every file after sending, and repair any that differ</span></label>
+      <label><input type="checkbox" id="keep"> <span>Keep receiving when this window is closed</span></label>
+      <button id="quit" type="button">Quit DroidDrop</button>
+      <p id="version"></p>
+    </details>
+  </div>
+</aside>
+<main>
+  <div id="incoming" class="bar" role="status" hidden></div>
+  <div id="progress" class="bar" role="status" hidden></div>
+  <div class="panes">
+    <section class="pane" id="here" aria-label="This computer"></section>
+    <section class="pane" id="there" aria-label="Phone"></section>
+  </div>
+</main>
+
+<template id="pane">
+  <header><div class="title"></div><input type="search" placeholder="Find" aria-label="Find in this folder"><button class="icon reload" type="button" title="Reload" aria-label="Reload"><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4"/></svg></button></header>
+  <nav><button class="icon back" type="button" title="Back" aria-label="Back"><svg viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></svg></button><ol></ol></nav>
+  <div class="cols"><button type="button" data-by="name">Name</button><button type="button" data-by="size">Size</button><button type="button" data-by="mtime">Changed</button></div>
+  <div class="list" tabindex="0" role="listbox" aria-multiselectable="true"></div>
+  <div class="empty" hidden></div>
+  <footer><span></span><button class="move" type="button"></button></footer>
+  <div class="hint" hidden></div>
+</template>
+
+<dialog id="pairing">
+  <form method="dialog">
+    <h1>Pair a phone</h1>
+    <p>On the phone, open DroidDrop, turn on receiving and tap <b>Pair a computer</b>. Then enter what it shows.</p>
+    <label>Address<input name="host" placeholder="192.168.1.20:47474" autocomplete="off" spellcheck="false" required></label>
+    <label>Code<input name="code" placeholder="ABCD-EFGH" autocomplete="off" spellcheck="false" required></label>
+    <p class="error" role="alert"></p>
+    <div><button type="button" class="cancel">Cancel</button><button class="main">Pair</button></div>
+  </form>
+</dialog>
+<dialog id="message"><form method="dialog"><p></p><div><button class="main">OK</button></div></form></dialog>
+<script src="app.js" type="module"></script>
+</body>
+</html>

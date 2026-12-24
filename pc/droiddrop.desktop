@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DroidDrop
+Comment=Move files between this computer and an Android phone
+Exec=droiddrop ui
+Icon=droiddrop
+Categories=Utility;FileTransfer;
+StartupWMClass=DroidDrop

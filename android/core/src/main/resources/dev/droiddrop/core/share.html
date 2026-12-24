@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>DroidDrop</title>
+<style>
+:root { --bg: #f4f6f5; --panel: #fff; --ink: #14211d; --soft: #5b6863; --line: #dfe5e2; --brand: #1f6f5c; --on: #fff; --warn: #b3261e }
+@media (prefers-color-scheme: dark) { :root { --bg: #111614; --panel: #1b2220; --ink: #edf2f0; --soft: #9fada8; --line: #2c3532; --brand: #45c29e; --on: #06120e; --warn: #ff9d94 } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.4 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100% }
+main { max-width: 560px; margin: auto; padding: max(28px, env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)) }
+h1 { font-size: 28px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -.02em; overflow-wrap: anywhere }
+h2 { font-size: 20px; margin: 0 0 4px }
+p { margin: 0; color: var(--soft) }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-top: 16px }
+button, .button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 16px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--brand); color: var(--on); font: 600 17px -apple-system, system-ui, sans-serif; text-decoration: none; cursor: pointer }
+button:active, .button:active { opacity: .75 }
+button:disabled { opacity: .45 }
+label { display: block; font-weight: 600; margin-bottom: 8px }
+input[type=text] { width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: inherit; font: inherit }
+input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
+ul { list-style: none; margin: 12px 0 0; padding: 0 }
+li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line) }
+li img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; background: var(--line) }
+li div { flex: 1; min-width: 0 }
+li b { display: block; font-weight: 600; overflow-wrap: anywhere }
+li small { color: var(--soft); font-size: 14px }
+li a { flex: none; min-height: 44px; padding: 0 16px; display: flex; align-items: center; border-radius: 22px; border: 1px solid var(--line); color: var(--brand); font-weight: 600; text-decoration: none }
+progress { width: 100%; height: 8px; margin-top: 16px; accent-color: var(--brand) }
+.warn { color: var(--warn); margin-top: 12px }
+[hidden] { display: none !important }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="title">Connect to this phone</h1><p id="state">Send and receive files. Nothing to install.</p></header>
+
+  <section id="join">
+    <form id="form">
+      <label for="name">Your name</label>
+      <input id="name" type="text" maxlength="40" autocomplete="given-name" placeholder="So they know who you are" required>
+      <button>Connect</button>
+    </form>
+  </section>
+
+  <div id="room" hidden>
+    <section>
+      <h2 id="gotTitle">Nothing here yet</h2>
+      <p id="gotHint">Files show up here when they are sent to you. Keep this page open.</p>
+      <ul id="items"></ul>
+      <a id="all" class="button" hidden>Save all as one zip</a>
+    </section>
+    <section>
+      <h2>Send files</h2>
+      <p id="sendHint">Photos, videos or any other files.</p>
+      <progress id="bar" max="1" value="0" hidden></progress>
+      <button id="pick" type="button">Choose files</button>
+      <input id="files" type="file" multiple tabindex="-1" aria-hidden="true">
+    </section>
+  </div>
+  <p id="problem" class="warn" role="alert" hidden></p>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const token = location.pathname.slice(1)
+const memory = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} } }
+let guest = memory.get('guest-' + token), version = 0, host = 'the phone', shown = ''
+
+const size = n => { const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1000 && i < 3) { n /= 1000; i++ } return (i ? n.toFixed(1) : n) + ' ' + u[i] }
+const count = n => n === 1 ? '1 file' : n + ' files'
+const problem = text => { $('problem').textContent = text || ''; $('problem').hidden = !text }
+const post = (path, body) => fetch(path, { method: 'POST', body: JSON.stringify(body) })
+const pause = ms => new Promise(r => setTimeout(r, ms))
+
+function enter(on) { $('join').hidden = on; $('room').hidden = !on; if (!on) $('title').textContent = 'Connect to this phone' }
+
+async function join(name) {
+  const r = await post('/api/' + token + '/join', { name })
+  if (!r.ok) throw new Error('ended')
+  guest = (await r.json()).guest
+  memory.set('guest-' + token, guest); memory.set('name', name)
+  version = 0; enter(true); listen(guest)
+}
+
+async function listen(me) {
+  let misses = 0
+  while (guest === me) {
+    try {
+      const r = await fetch('/api/' + me + '/poll?v=' + version, { cache: 'no-store' })
+      if (r.status === 404) { guest = null; enter(false); return problem('You were disconnected. Connect again.') }
+      if (!r.ok) throw 0
+      const m = await r.json()
+      misses = 0; problem(); version = m.v; host = m.host
+      $('title').textContent = 'Connected to ' + host
+      $('state').textContent = 'You are ' + (memory.get('name') || 'connected') + '.'
+      show(m.items)
+    } catch {
+      if (++misses > 2) problem('Cannot reach ' + host + '. Check that you are on the same Wi-Fi and that sharing is still on.')
+      await pause(1500)
+    }
+  }
+}
+
+function show(items) {
+  const key = items.map(i => i.id).join()
+  if (key === shown) return
+  shown = key
+  $('gotTitle').textContent = items.length ? count(items.length) + ' for you' : 'Nothing here yet'
+  const pictures = items.some(i => /^image\/(jpeg|png|gif|webp|hei[cf])$/.test(i.type))
+  $('gotHint').textContent = !items.length ? 'Files show up here when they are sent to you. Keep this page open.'
+    : pictures ? 'To keep a picture in Photos, open it, hold your finger on it and choose Save to Photos.' : 'Saved files are in the Files app, under Downloads.'
+  $('items').replaceChildren(...items.slice().reverse().map(i => {
+    const url = '/get/' + guest + '/' + i.id + '/' + encodeURIComponent(i.name)
+    const li = document.createElement('li')
+    if (/^image\/(jpeg|png|gif|webp|hei[cf])$/.test(i.type) && i.size < 25e6) {
+      const open = document.createElement('a'), img = document.createElement('img')
+      open.href = url + '?view=1'; open.target = '_blank'; open.style.cssText = 'padding:0;border:0;min-height:64px'
+      img.src = url + '?view=1'; img.alt = 'Open ' + i.name; img.loading = 'lazy'; open.append(img); li.append(open)
+    }
+    const text = document.createElement('div'), name = document.createElement('b'), info = document.createElement('small')
+    name.textContent = i.name; info.textContent = size(i.size); text.append(name, info)
+    const save = document.createElement('a')
+    save.href = url; save.download = i.name; save.textContent = 'Save'; save.setAttribute('aria-label', 'Save ' + i.name)
+    li.append(text, save)
+    return li
+  }))
+  $('all').hidden = items.length < 2
+  $('all').href = '/zip/' + guest + '/DroidDrop.zip'
+}
+
+function upload(file, progress) {
+  return new Promise((done, fail) => {
+    const x = new XMLHttpRequest()
+    x.open('POST', '/api/' + guest + '/file?name=' + encodeURIComponent(file.name))
+    x.upload.onprogress = e => progress(e.loaded)
+    x.onload = () => { if (x.status === 200) return done(); let m; try { m = JSON.parse(x.responseText).error } catch {} fail(new Error(m || 'The phone did not accept ' + file.name)) }
+    x.onerror = () => fail(new Error('The connection was lost. Send the rest again.'))
+    x.send(file)
+  })
+}
+
+$('pick').onclick = () => $('files').click()
+$('files').onchange = async () => {
+  const files = [...$('files').files], total = files.reduce((s, f) => s + f.size, 0)
+  $('files').value = ''
+  if (!files.length) return
+  const hint = $('sendHint'); let before = 0, sent = 0
+  problem(); $('pick').disabled = true
+  try {
+    hint.textContent = 'Waiting for ' + host + ' to accept'
+    const r = await post('/api/' + guest + '/ask', { files: files.length, bytes: total })
+    if (!r.ok) throw new Error('Could not ask ' + host + '. Try again.')
+    if (!(await r.json()).ok) throw new Error(host + ' did not accept.')
+    $('bar').hidden = false
+    for (const f of files) {
+      hint.textContent = 'Sending ' + (sent + 1) + ' of ' + files.length + '. Keep this page open.'
+      await upload(f, n => $('bar').value = total ? (before + n) / total : 1)
+      before += f.size; sent++
+    }
+    hint.textContent = count(sent) + ' sent.'
+  } catch (e) {
+    hint.textContent = sent ? count(sent) + ' of ' + files.length + ' sent.' : 'Photos, videos or any other files.'
+    problem(e.message)
+  }
+  $('bar').hidden = true; $('bar').value = 0; $('pick').disabled = false
+}
+
+$('form').onsubmit = async e => {
+  e.preventDefault(); problem()
+  const button = $('form').querySelector('button'); button.disabled = true
+  try { await join($('name').value.trim() || 'iPhone') } catch { problem('Could not connect. Scan the code on the Android phone again.') }
+  button.disabled = false
+}
+$('name').value = memory.get('name') || ''
+if (guest) { enter(true); listen(guest) }
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+<resources><string name="app_name">DroidDrop</string>
+    <string name="share_with_iphone">Share with iPhone</string>
+    <string name="send_to_mac">Send to computer</string>
+    <string name="link_tag">DroidDrop sharing link</string>
+</resources>

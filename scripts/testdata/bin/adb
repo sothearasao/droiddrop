@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stands in for adb in tests: runs "phone" commands on this Mac.
+if [ "$1" = devices ]; then
+  printf 'List of devices attached\nFAKE123  device usb:1 product:x model:Fake_Phone device:x transport_id:1\n'
+  exit 0
+fi
+if [ "$3" = get-state ]; then
+  [ -n "$FAKE_ADB_UNPLUGGED" ] && [ -e "$FAKE_ADB_UNPLUGGED" ] && { echo "error: device not found" >&2; exit 1; }
+  echo device; exit 0
+fi
+[ -n "$FAKE_ADB_UNPLUGGED" ] && [ -e "$FAKE_ADB_UNPLUGGED" ] && { echo "error: device not found" >&2; exit 1; }
+# adb -s SERIAL shell -T SCRIPT
+[ "$1" = -s ] && [ "$3" = shell ] && [ "$4" = -T ] || { echo "unexpected: $*" >&2; exit 64; }
+if [ -n "$FAKE_ADB_FAIL_ONCE" ] && [ -e "$FAKE_ADB_FAIL_ONCE" ]; then
+  case "$5" in tar*) rm "$FAKE_ADB_FAIL_ONCE"; head -c 100000 >/dev/null; echo "error: closed" >&2; exit 1;; esac
+fi
+PATH="$(dirname "$0")/phone:$PATH" exec sh -c "$5"

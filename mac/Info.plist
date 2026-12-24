@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>DroidDrop</string>
+    <key>CFBundleDisplayName</key><string>DroidDrop</string>
+    <key>CFBundleIdentifier</key><string>dev.droiddrop.mac</string>
+    <key>CFBundleExecutable</key><string>DroidDrop</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+    <key>CFBundleVersion</key><string>__VERSION__</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>DroidDrop saves files from your phone in Downloads, and shows this folder next to your phone's files.</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>DroidDrop shows this folder next to your phone's files. Your phone sees it only if you allow browsing.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>DroidDrop shows this folder next to your phone's files. Your phone sees it only if you allow browsing.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>DroidDrop shows this drive next to your phone's files.</string>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>dev.droiddrop.phone-path</string>
+            <key>UTTypeDescription</key><string>File on a phone</string>
+        </dict>
+    </array>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>DroidDrop finds your Android phone on Wi-Fi and sends files to it.</string>
+</dict>
+</plist>

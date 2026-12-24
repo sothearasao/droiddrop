@@ -1,0 +1,219 @@
+// Package event reports transfer progress, as text for people or as JSON lines
+// for the apps.
+package event
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// Event is one JSON line on stdout.
+type Event struct {
+	Job          string   `json:"job,omitempty"` // incoming or outgoing, on a link
+	Paths        []string `json:"paths,omitempty"`
+	Type         string   `json:"type"` // status, progress, file_error, done
+	Message      string   `json:"message,omitempty"`
+	Path         string   `json:"path,omitempty"`
+	FilesFound   int64    `json:"filesFound"`
+	BytesFound   int64    `json:"bytesFound"`
+	FilesDone    int64    `json:"filesDone"`
+	FilesSkipped int64    `json:"filesSkipped"`
+	FilesFailed  int64    `json:"filesFailed"`
+	BytesDone    int64    `json:"bytesDone"`
+	BytesSkipped int64    `json:"bytesSkipped"`
+	BytesPerSec  float64  `json:"bytesPerSec"`
+	Scanning     bool     `json:"scanning"`
+	OK           bool     `json:"ok"`
+
+	Note          string `json:"note,omitempty"` // shown until it is cleared
+	Phase         string `json:"phase"`          // send, verify, repair
+	FilesChecked  int64  `json:"filesChecked"`
+	FilesToCheck  int64  `json:"filesToCheck"`
+	BytesChecked  int64  `json:"bytesChecked"`
+	BytesToCheck  int64  `json:"bytesToCheck"`
+	FilesRepaired int64  `json:"filesRepaired"`
+}
+
+type Reporter struct {
+	FilesChecked, FilesToCheck atomic.Int64
+	BytesChecked, BytesToCheck atomic.Int64
+	FilesRepaired              atomic.Int64
+	phase, note                atomic.Value
+
+	FilesFound, BytesFound  atomic.Int64
+	FilesDone, FilesSkipped atomic.Int64
+	FilesFailed             atomic.Int64
+	BytesDone, BytesSkipped atomic.Int64
+	Scanning                atomic.Bool
+
+	json   bool
+	emitTo func(any) // used instead of out
+	job    string
+	paths  []string
+	out    io.Writer
+	mu     sync.Mutex
+	stop   chan struct{}
+	wg     sync.WaitGroup
+	start  time.Time
+
+	lastBytes int64
+	lastTime  time.Time
+	speed     float64
+}
+
+func New(out io.Writer, asJSON bool) *Reporter {
+	now := time.Now()
+	r := &Reporter{json: asJSON, out: out, stop: make(chan struct{}), start: now, lastTime: now}
+	r.Scanning.Store(true)
+	r.phase.Store("send")
+	r.note.Store("")
+	return r
+}
+
+// NewJob reports one of several transfers that share an output.
+func NewJob(emit func(any), job string) *Reporter {
+	r := New(io.Discard, true)
+	r.emitTo, r.job = emit, job
+	return r
+}
+
+// Paths names the files the final event is about.
+func (r *Reporter) Paths(p []string) { r.mu.Lock(); r.paths = p; r.mu.Unlock() }
+
+// Start emits progress until Finish is called.
+func (r *Reporter) Start() {
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		t := time.NewTicker(250 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-r.stop:
+				return
+			case <-t.C:
+				r.emit(Event{Type: "progress"})
+			}
+		}
+	}()
+}
+
+func (r *Reporter) Status(msg string) { r.emit(Event{Type: "status", Message: msg}) }
+
+// SetPhase says what is going on now: send, verify or repair.
+func (r *Reporter) SetPhase(p string) { r.phase.Store(p) }
+
+// SetNote shows a message for as long as something is the matter; "" clears it.
+func (r *Reporter) SetNote(n string) {
+	if r.note.Swap(n) != n && n != "" && !r.json {
+		r.Status(n)
+	}
+}
+
+func (r *Reporter) FileError(path string, err error) {
+	r.FilesFailed.Add(1)
+	r.emit(Event{Type: "file_error", Path: path, Message: err.Error()})
+}
+
+// Finish stops progress and emits the final event. It reports overall success.
+func (r *Reporter) Finish(err error) bool {
+	close(r.stop)
+	r.wg.Wait()
+	r.Scanning.Store(false)
+	e := Event{Type: "done", OK: err == nil && r.FilesFailed.Load() == 0}
+	if err != nil {
+		e.Message = err.Error()
+	}
+	r.emit(e)
+	return e.OK
+}
+
+func (r *Reporter) emit(e Event) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e.FilesFound, e.BytesFound = r.FilesFound.Load(), r.BytesFound.Load()
+	e.FilesDone, e.FilesSkipped = r.FilesDone.Load(), r.FilesSkipped.Load()
+	e.FilesFailed = r.FilesFailed.Load()
+	e.BytesDone, e.BytesSkipped = r.BytesDone.Load(), r.BytesSkipped.Load()
+	e.Scanning = r.Scanning.Load()
+	e.Phase, e.Note = r.phase.Load().(string), r.note.Load().(string)
+	e.FilesChecked, e.FilesToCheck = r.FilesChecked.Load(), r.FilesToCheck.Load()
+	e.BytesChecked, e.BytesToCheck = r.BytesChecked.Load(), r.BytesToCheck.Load()
+	e.FilesRepaired = r.FilesRepaired.Load()
+
+	now := time.Now()
+	switch e.Type {
+	case "progress":
+		if dt := now.Sub(r.lastTime).Seconds(); dt > 0 {
+			inst := float64(e.BytesDone-r.lastBytes) / dt
+			if inst < 0 { // a retry took bytes back
+				inst = 0
+			}
+			if r.speed == 0 {
+				r.speed = inst
+			} else {
+				r.speed = 0.8*r.speed + 0.2*inst
+			}
+			r.lastBytes, r.lastTime = e.BytesDone, now
+		}
+		e.BytesPerSec = r.speed
+	case "done": // average over the whole run
+		if dt := now.Sub(r.start).Seconds(); dt > 0 {
+			e.BytesPerSec = float64(e.BytesDone) / dt
+		}
+	}
+
+	e.Job = r.job
+	if e.Type == "done" {
+		e.Paths = r.paths
+	}
+	if r.emitTo != nil {
+		r.emitTo(e)
+		return
+	}
+	if r.json {
+		b, _ := json.Marshal(e)
+		r.out.Write(append(b, '\n'))
+		return
+	}
+	switch e.Type {
+	case "status":
+		fmt.Fprintf(r.out, "\r\033[K%s\n", e.Message)
+	case "file_error":
+		fmt.Fprintf(r.out, "\r\033[Kfailed: %s: %s\n", e.Path, e.Message)
+	case "progress":
+		if e.Phase == "verify" {
+			fmt.Fprintf(r.out, "\r\033[Kchecking %d/%d files  %s/%s", e.FilesChecked, e.FilesToCheck,
+				Bytes(e.BytesChecked), Bytes(e.BytesToCheck))
+			return
+		}
+		fmt.Fprintf(r.out, "\r\033[K%d/%d files  %s/%s  %s/s", e.FilesDone+e.FilesSkipped, e.FilesFound,
+			Bytes(e.BytesDone+e.BytesSkipped), Bytes(e.BytesFound), Bytes(int64(e.BytesPerSec)))
+	case "done":
+		fmt.Fprintf(r.out, "\r\033[K%d sent, %d already there, %d failed  %s at %s/s\n", e.FilesDone,
+			e.FilesSkipped, e.FilesFailed, Bytes(e.BytesDone), Bytes(int64(e.BytesPerSec)))
+		if e.FilesRepaired > 0 {
+			fmt.Fprintf(r.out, "%d differed on the phone and were sent again\n", e.FilesRepaired)
+		}
+		if e.Message != "" {
+			fmt.Fprintln(r.out, "error:", e.Message)
+		}
+	}
+}
+
+func Bytes(n int64) string {
+	f, units := float64(n), []string{"B", "KB", "MB", "GB", "TB"}
+	i := 0
+	for f >= 1000 && i < len(units)-1 {
+		f /= 1000
+		i++
+	}
+	if i == 0 {
+		return fmt.Sprintf("%d B", n)
+	}
+	return fmt.Sprintf("%.1f %s", f, units[i])
+}

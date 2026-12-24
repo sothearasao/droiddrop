@@ -1,0 +1,94 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  window:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: engine/go.mod, cache: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: go vet ./... && go test ./...
+        env: { DROIDDROP_TEST_DOWNLOAD: "1" }
+        shell: bash
+        working-directory: engine
+      - name: Window, USB and Wi-Fi with stand-ins for the phone
+        shell: bash
+        run: |
+          mkdir -p shots
+          export JAVA_CP="$(cd android && bash ./gradlew -q --console=plain :core:testClasspath | tr -d '\r' | sed -n 's/^CP=//p')"
+          SHOTS="$PWD/shots" node scripts/window-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.os }}", path: shots }
+  # Opens the apps as a person would, and takes a picture.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: engine/go.mod, cache: false }
+      - run: scripts/build-pc.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: pc, path: "dist/DroidDrop-*" }
+  open:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pc }
+      - name: Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Expand-Archive DroidDrop-windows-x64.zip app
+          (Get-Item app/DroidDrop.exe).VersionInfo | Format-List FileDescription, ProductVersion
+          Start-Process app/DroidDrop.exe
+          Start-Sleep 15
+          $w = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '--app=http://127.0.0.1' -and $_.CommandLine -notmatch '--type=' }
+          $w | Select-Object Name | Format-Table
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          mkdir shots | Out-Null; $i.Save("$PWD\shots\desktop.png")
+          if (-not $w) { throw "no window" }
+          # A second start shows the same app. Closing the window ends it.
+          Start-Process app/DroidDrop.exe; Start-Sleep 5
+          if (@(Get-Process DroidDrop | Where-Object { $_.Path -like '*app*' -and $_.Parent.ProcessName -ne 'DroidDrop' }).Count -ne 1) { throw "started twice" }
+          Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '127.0.0.1:47490|DroidDrop.window' } | ForEach-Object { Stop-Process $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep 14
+          if (Get-Process DroidDrop -ErrorAction SilentlyContinue) { throw "still running after its window closed" }
+          echo "opened, stayed single and closed"
+      - name: Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -yq xvfb imagemagick x11-utils > /dev/null
+          tar xf DroidDrop-linux-x64.tar.gz && DroidDrop-linux-x64/install.sh
+          mkdir -p shots ~/Downloads ~/Documents
+          export DISPLAY=:7; Xvfb :7 -screen 0 1280x800x24 & sleep 2
+          $(sed -n 's/^Exec="\(.*\)" ui$/\1/p' ~/.local/share/applications/droiddrop.desktop) ui & P=$!
+          sleep 15; import -window root shots/desktop.png
+          pgrep -af -- '--app=http://127.0.0.1' | head -1 | cut -c1-120
+          xprop -root _NET_CLIENT_LIST; kill -0 $P
+          pkill -f 'DroidDrop/window'; sleep 12
+          if kill -0 $P 2>/dev/null; then echo "still running after its window closed"; exit 1; fi
+          echo "opened and closed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "desktop-${{ matrix.os }}", path: shots }

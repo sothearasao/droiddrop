@@ -1,0 +1,8 @@
+#!/bin/sh
+# Android's stat, in terms of the Mac's: stat [-L] -c FORMAT FILE...
+[ "$1" = -L ] && { follow=-L; shift; }
+case "$2" in
+  %F*) shift 2; exec /usr/bin/stat $follow -f '%HT|%z|%m|%N' "$@" | sed 's/^Directory/directory/; s/^Regular File/regular file/' ;;
+esac
+shift 2
+exec /usr/bin/stat -f '%z %m %N' "$@"
