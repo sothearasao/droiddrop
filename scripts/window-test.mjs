@@ -76,6 +76,7 @@ async function main() {
   await S("Page.navigate", { url }); await until(() => ev(`!!sessionStorage.token`), "entering");
   check(await ask("/api/enter", {}, JSON.stringify({ key: url.split("#")[1] })) === 403, "a key worked twice");
   check(!(await ev("location.href")).includes("#"), "the key stayed in the address");
+  await until(() => ev(`!!localStorage.folder`), "the first folder"); // it saves this itself, so not before then
   await ev(`localStorage.folder = ${JSON.stringify(pc)}`); await S("Page.reload");
   await until(async () => (await names("here")).length === 3, "this computer's files");
   await until(async () => (await names("there")).includes("DCIM"), "the phone's files");

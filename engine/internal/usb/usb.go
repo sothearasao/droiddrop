@@ -170,9 +170,7 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 			return context.Cause(ctx)
 		}
 	}
-	walkErr := scan.Walk(ctx, roots, func(e scan.Entry) error {
-		s.Rep.FilesFound.Add(1)
-		s.Rep.BytesFound.Add(e.Size)
+	walkErr := scan.Walk(ctx, roots, s.Rep, func(e scan.Entry) error {
 		if r, ok := have[e.Rel]; ok && !e.Dir && r.size == e.Size && near(r.mtime, e.MTime) {
 			s.Rep.FilesSkipped.Add(1)
 			s.Rep.BytesSkipped.Add(e.Size)
@@ -196,11 +194,10 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 			return flush()
 		}
 		return nil
-	}, s.Rep.FileError)
+	})
 	if walkErr == nil {
 		walkErr = flush()
 	}
-	s.Rep.Scanning.Store(false)
 	close(batches)
 	wg.Wait()
 	if cause := context.Cause(ctx); cause != nil {

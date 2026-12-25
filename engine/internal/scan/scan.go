@@ -10,7 +10,9 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 
+	"droiddrop/internal/event"
 	"droiddrop/internal/host"
 )
 
@@ -69,16 +71,63 @@ func Merge(roots []Root, dest string) bool {
 	return true
 }
 
-// Walk calls emit for each file under the roots. Files it cannot read go to
-// onErr and the walk carries on. Symlinks and special files are reported too,
-// so nothing is left out silently.
-func Walk(ctx context.Context, roots []Root, emit func(Entry) error, onErr func(string, error)) error {
-	for _, r := range roots {
-		if err := walk(ctx, r.Local, r.Name, emit, onErr); err != nil {
-			return err
+// Walk calls emit for each file under the roots. Files it cannot read are
+// reported and the walk carries on. Symlinks and special files are reported
+// too, so nothing is left out silently.
+//
+// It looks ahead without waiting for emit, which is as slow as the transfer:
+// otherwise the total would only ever be a little more than what has been sent.
+func Walk(ctx context.Context, roots []Root, rep *event.Reporter, emit func(Entry) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	var mu sync.Mutex
+	var queue []Entry
+	var walkErr error
+	more, done := make(chan struct{}, 1), make(chan struct{})
+	go func() {
+		defer close(done)
+		defer rep.Scanning.Store(false)
+		for _, r := range roots {
+			walkErr = walk(ctx, r.Local, r.Name, func(e Entry) error {
+				rep.FilesFound.Add(1)
+				rep.BytesFound.Add(e.Size)
+				mu.Lock()
+				queue = append(queue, e)
+				mu.Unlock()
+				select {
+				case more <- struct{}{}:
+				default:
+				}
+				return nil
+			}, rep.FileError)
+			if walkErr != nil {
+				return
+			}
+		}
+	}()
+	defer func() { cancel(); <-done }()
+
+	for last := false; ; {
+		mu.Lock()
+		found := queue
+		queue = nil
+		mu.Unlock()
+		for _, e := range found {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := emit(e); err != nil {
+				return err
+			}
+		}
+		if last {
+			return walkErr
+		}
+		select {
+		case <-more:
+		case <-done:
+			last = true // once more, for what came in just before the end
 		}
 	}
-	return nil
 }
 
 func walk(ctx context.Context, abs, root string, emit func(Entry) error, onErr func(string, error)) error {
