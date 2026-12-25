@@ -79,17 +79,16 @@ private struct Sidebar: View {
     @EnvironmentObject private var model: Model
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Phones").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 8)
-                ForEach(model.phones) { PhoneRow(phone: $0) }
-                if model.phones.isEmpty {
-                    Text(model.loaded ? "No phones yet" : "Looking for phones").foregroundStyle(.secondary).padding(8)
-                }
+        // Not a ScrollView: under the title bar, macOS may draw one lower than where it takes clicks.
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Phones").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 8)
+            ForEach(model.phones) { PhoneRow(phone: $0) }
+            if model.phones.isEmpty {
+                Text(model.loaded ? "No phones yet" : "Looking for phones").foregroundStyle(.secondary).padding(8)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .disabled(model.sending)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: Space.small) {

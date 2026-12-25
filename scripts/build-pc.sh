@@ -2,7 +2,7 @@
 # Builds the Windows and Linux apps into dist/. Needs only Go; runs on any system.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION=${1:-0.10.5}
+VERSION=${1:-0.10.6}
 B=$PWD/dist/pc
 rm -rf "$B"; mkdir -p "$B"
 # The icon and details that Windows shows for a program.
