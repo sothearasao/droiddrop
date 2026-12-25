@@ -22,8 +22,8 @@ android {
         applicationId = "dev.droiddrop.app"
         minSdk = 30
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.10.4"
+        versionCode = 13
+        versionName = "0.10.5"
     }
     signingConfigs {
         if (signing.containsKey("storeFile")) create("release") {

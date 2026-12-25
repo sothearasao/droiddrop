@@ -119,8 +119,8 @@ enum Engine {
         try JSONDecoder().decode([String].self, from: await run(["folders"] + target(phone) + ["--json", "--", path]))
     }
 
-    static func files(on phone: Phone, in path: String) async throws -> [FileItem] {
-        try JSONDecoder().decode([FileItem].self, from: await run(["ls"] + target(phone) + ["--json", "--", path]))
+    static func files(on phone: Phone, in path: String) async throws -> Listing {
+        try JSONDecoder().decode(Listing.self, from: await run(["ls"] + target(phone) + ["--json", "--space", "--", path]))
     }
 
     private static func target(_ phone: Phone) -> [String] { [phone.link == .usb ? "--usb" : "--wifi", phone.id] }
@@ -146,16 +146,24 @@ enum Engine {
         return (p, events(out))
     }
 
+    /// Each program is read on a thread of its own. FileHandle's own line reader waits on one thread for
+    /// all of them, so a link with nothing to say would hold back the progress of every transfer.
     static func events(_ out: Pipe) -> AsyncStream<Progress> {
         AsyncStream<Progress> { c in
-            Task.detached {
-                do {
-                    for try await line in out.fileHandleForReading.bytes.lines {
-                        if let e = Progress.decode(line) { c.yield(e) }
+            let thread = Thread {
+                let from = out.fileHandleForReading
+                var rest = Data()
+                while case let some = from.availableData, !some.isEmpty {
+                    rest.append(some)
+                    while let end = rest.firstIndex(of: 10) {
+                        if let e = Progress.decode(String(decoding: rest[..<end], as: UTF8.self)) { c.yield(e) }
+                        rest = Data(rest[(end + 1)...])
                     }
-                } catch {}
+                }
                 c.finish()
             }
+            thread.name = "engine output"
+            thread.start()
         }
     }
 }

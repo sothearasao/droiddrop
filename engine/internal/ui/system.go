@@ -131,6 +131,8 @@ type listing struct {
 	Path   string       `json:"path"`
 	Crumbs []host.Place `json:"crumbs"`
 	Files  []file       `json:"files"`
+	Free   int64        `json:"free"`
+	Total  int64        `json:"total"`
 }
 
 func list(dir string) (*listing, error) {
@@ -145,6 +147,7 @@ func list(dir string) (*listing, error) {
 		return nil, errors.New("This folder cannot be opened")
 	}
 	out := &listing{Path: dir, Crumbs: crumbs(dir), Files: []file{}}
+	out.Free, out.Total = host.Space(dir)
 	for _, f := range found {
 		p := filepath.Join(dir, f.Name())
 		if host.Hidden(p) || host.Clutter(f.Name()) {

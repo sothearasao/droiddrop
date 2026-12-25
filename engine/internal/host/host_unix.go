@@ -90,3 +90,12 @@ func moved(home, name string) string {
 
 // Complain shows a problem to somebody who has no terminal open.
 func Complain(string) {}
+
+// Space is how many bytes are free, and in all, on the disk that holds a folder.
+func Space(path string) (free, total int64) {
+	var s syscall.Statfs_t
+	if syscall.Statfs(path, &s) != nil {
+		return 0, 0
+	}
+	return int64(s.Bavail) * int64(s.Bsize), int64(s.Blocks) * int64(s.Bsize)
+}

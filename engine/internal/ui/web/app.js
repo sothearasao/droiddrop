@@ -70,7 +70,7 @@ class Pane {
     try {
       const r = this.side === "here" ? await call("list", { path }) : await call("phone", { id: phoneId, path });
       if (mine !== this.turn) return;
-      this.files = r.files || []; this.crumbs = r.crumbs;
+      this.files = r.files || []; this.crumbs = r.crumbs; this.free = r.free; this.total = r.total;
       if (this.side === "here") { this.path = r.path; localStorage.folder = r.path; }
       const names = new Set(this.files.map(f => f.name)); for (const n of this.picked) if (!names.has(n)) this.picked.delete(n);
     } catch (e) { if (mine !== this.turn) return; this.files = []; this.problem = e.message; }
@@ -98,6 +98,8 @@ class Pane {
     this.shown.length ? this.list.setAttribute("aria-activedescendant", this.side + this.at) : this.list.removeAttribute("aria-activedescendant");
     const c = this.chosen(), there = this.side === "there", b = $(".move", this.root);
     $("footer span", this.root).textContent = c.length ? `${c.length} selected` + (c.some(f => f.dir) ? "" : ", " + size(c.reduce((n, f) => n + f.size, 0))) : this.shown.length === 1 ? "1 item" : `${this.shown.length.toLocaleString()} items`;
+    const room = $(".room", this.root); room.hidden = !this.free || there && !online();
+    if (!room.hidden) { $("small", room).textContent = size(this.free) + " free" + (this.total ? " of " + size(this.total) : ""); $("progress", room).hidden = !this.total; if (this.total) $("progress", room).value = 1 - this.free / this.total; room.classList.toggle("low", this.free < 2e9); }
     b.textContent = there ? `← Save to ${kindOf()}` : "Send to phone →"; b.disabled = !c.length || !online();
     this.cover();
   }
@@ -225,7 +227,7 @@ function show() {
   $("#keep").checked = state.keep; $("#version").textContent = "Version " + state.version;
   bars();
   const now = JSON.stringify([phoneId, online()]);
-  if (now !== lastKey) { const changed = JSON.parse(lastKey || "[]")[0] !== phoneId; lastKey = now; if (changed) { there.back = []; there.path = null; there.files = []; there.crumbs = []; there.picked.clear(); } if (online()) there.load(there.path ?? ""); else there.draw(); }
+  if (now !== lastKey) { const changed = JSON.parse(lastKey || "[]")[0] !== phoneId; lastKey = now; if (changed) { there.back = []; there.path = null; there.files = []; there.crumbs = []; there.free = 0; there.picked.clear(); } if (online()) there.load(there.path ?? ""); else there.draw(); }
   if (state.finished !== finished) { finished = state.finished; here.reload(); if (online()) there.reload(); }
   here.mark(); there.mark();
   document.body.dataset.finished = state.finished; // for tests
@@ -240,7 +242,7 @@ function bars() {
   else if (!q || !job || job.open && q.type === "done" && q.ok) box.hidden = true;
   else if (state.busy) {
     const verb = q.phase === "verify" ? "Checking" : job.kind === "send" ? "Sending" : "Getting";
-    const text = q.note || (q.phase === "verify" ? `Checking ${size(q.bytesChecked || 0)} of ${size(q.bytesToCheck || 0)}` : `${verb} ${size(moved(q))} of ${size(q.bytesFound || 0)}, ${size(q.bytesPerSec || 0)}/s`) + (state.waiting ? `, ${state.waiting} more waiting` : "");
+    const text = q.note || (!q.filesFound ? "Looking through the files" : q.phase === "verify" ? `Checking ${size(q.bytesChecked || 0)} of ${size(q.bytesToCheck || 0)}` : `${verb} ${size(moved(q))} of ${size(q.bytesFound || 0)}, ${size(q.bytesPerSec || 0)}/s`) + (state.waiting ? `, ${state.waiting} more waiting` : "");
     box.hidden = false; box.replaceChildren(el("div", {}, el("p", { textContent: text }), meter(q)), el("button", { type: "button", textContent: "Stop", onclick: () => act("stop") }));
   } else {
     const send = job.kind === "send", n = q.filesDone || 0;

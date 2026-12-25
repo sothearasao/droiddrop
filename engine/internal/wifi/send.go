@@ -278,7 +278,7 @@ func (s *Sender) worker(ctx context.Context, jobs <-chan job) error {
 		c, hello, err := open(ctx, s.addr(), s.Phone, s.Dest)
 		if err == nil {
 			s.Rep.SetNote("")
-			w.blocks = hello.Version >= 3
+			w.blocks, w.prompt = hello.Version >= 3, hello.Version >= 5
 			var finished bool
 			before := w.acked
 			finished, err = w.run(ctx, c, jobs)
@@ -307,12 +307,15 @@ func (s *Sender) worker(ctx context.Context, jobs <-chan job) error {
 	}
 }
 
+var pauseEvery = 8 * time.Second // shorter in tests
+
 type session struct {
 	s      *Sender
 	buf    []byte
 	sum    hash.Hash
 	pack   *blockWriter
 	blocks bool  // the app understands blocks
+	prompt bool  // the app answers each large piece at once
 	redo   []job // sent but not confirmed before the connection dropped
 	acked  int
 }
@@ -330,6 +333,7 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 	ackErr := make(chan error, 1)
 	var unacked []job
 	acks := 0
+	var open sync.WaitGroup // jobs without an answer
 	go func() {
 		var failed error
 		for f := range inflight {
@@ -339,6 +343,7 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 				if err == nil || errors.As(err, &no) {
 					acks++
 					w.s.finish(f, err)
+					open.Done()
 					continue
 				}
 				failed = err
@@ -346,12 +351,14 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 			}
 			unacked = append(unacked, f.job)
 			w.s.Rep.BytesDone.Add(-f.len)
+			open.Done()
 		}
 		ackErr <- failed
 	}()
 
 	todo := w.redo
 	w.redo = nil
+	paused := time.Now()
 	werr := func() error {
 		for {
 			var j job
@@ -382,6 +389,7 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 				todo = append([]job{j}, todo...)
 				return err
 			}
+			open.Add(1)
 			select {
 			case inflight <- flight{j, rerr}:
 			default:
@@ -390,6 +398,15 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 				if ferr != nil {
 					return ferr
 				}
+			}
+			// Older apps answer only when nothing more is coming in. Without a pause
+			// now and then, a dropped connection would undo everything since it began.
+			if !w.prompt && time.Since(paused) > pauseEvery {
+				if err := c.w.Flush(); err != nil {
+					return err
+				}
+				open.Wait()
+				paused = time.Now()
 			}
 		}
 	}()

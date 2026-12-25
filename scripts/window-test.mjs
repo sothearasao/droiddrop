@@ -80,6 +80,7 @@ async function main() {
   await until(async () => (await names("here")).length === 3, "this computer's files");
   await until(async () => (await names("there")).includes("DCIM"), "the phone's files");
   check((await ev(`document.querySelector("#phones b").textContent`)) === "Fake Phone", "phone name");
+  check(/[0-9] [KMGT]B free of [0-9]/.test(await ev(`document.querySelector("#here .room").innerText`)) && /[0-9] [KMGT]B free of [0-9]/.test(await ev(`document.querySelector("#there .room").innerText`)), "free space: " + await ev(`[...document.querySelectorAll(".room")].map(r => r.innerText).join("|")`));
   await shot("start"); pass("both sides are listed");
 
   // ---- Buttons

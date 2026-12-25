@@ -192,7 +192,7 @@ private struct SmallProgress: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(progress.note ?? "\(model.current?.fetch.isEmpty == false ? "Getting" : "Sending") \(Format.size(progress.bytesMoved)) of \(Format.size(progress.bytesFound)), \(Format.size(Int64(progress.bytesPerSec)))/s")
+                Text(progress.note ?? (progress.filesFound == 0 ? "Looking through the files" : nil) ?? "\(model.current?.fetch.isEmpty == false ? "Getting" : "Sending") \(Format.size(progress.bytesMoved)) of \(Format.size(progress.bytesFound)), \(Format.size(Int64(progress.bytesPerSec)))/s")
                     .monospacedDigit().lineLimit(1)
                 Bar(fraction: progress.fraction ?? 0)
             }

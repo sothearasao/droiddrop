@@ -227,6 +227,7 @@ func ls(ctx context.Context, args []string) error {
 	serial := fs.String("usb", "", "")
 	id := fs.String("wifi", "", "")
 	asJSON := fs.Bool("json", false, "")
+	withSpace := fs.Bool("space", false, "") // also says how much room there is
 	fs.Parse(args)
 	t, err := choose(ctx, *serial, *id)
 	if err != nil {
@@ -235,16 +236,19 @@ func ls(ctx context.Context, args []string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	var list []wifi.Entry
+	var free, total int64
 	if t.serial != "" {
 		var l []usb.Entry
-		l, err = usb.List(ctx, t.serial, fs.Arg(0))
+		var s usb.Space
+		l, s, err = usb.List(ctx, t.serial, fs.Arg(0))
+		free, total = s.Free, s.Total
 		for _, e := range l {
 			list = append(list, wifi.Entry(e))
 		}
 	} else {
 		var dir string
 		if dir, err = within(fs.Arg(0)); err == nil {
-			list, err = wifi.List(ctx, t.phone, dir)
+			list, free, total, err = wifi.List(ctx, t.phone, dir)
 		}
 	}
 	if err != nil {
@@ -254,6 +258,9 @@ func ls(ctx context.Context, args []string) error {
 		if list == nil {
 			list = []wifi.Entry{}
 		}
+		if *withSpace {
+			return json.NewEncoder(os.Stdout).Encode(map[string]any{"files": list, "free": free, "total": total})
+		}
 		return json.NewEncoder(os.Stdout).Encode(list)
 	}
 	for _, e := range list {
@@ -262,6 +269,9 @@ func ls(ctx context.Context, args []string) error {
 		} else {
 			fmt.Printf("%10s  %s\n", event.Bytes(e.Size), e.Name)
 		}
+	}
+	if *withSpace && total > 0 {
+		fmt.Printf("%s free of %s\n", event.Bytes(free), event.Bytes(total))
 	}
 	return nil
 }

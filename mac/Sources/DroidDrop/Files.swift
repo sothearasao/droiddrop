@@ -15,6 +15,13 @@ struct FileItem: Decodable, Identifiable, Hashable {
     var type: UTType { dir ? .folder : UTType(filenameExtension: (name as NSString).pathExtension) ?? .data }
 }
 
+/// What is in a folder, and how much room its storage has. Zero means unknown.
+struct Listing: Decodable {
+    var files: [FileItem] = []
+    var free: Int64 = 0
+    var total: Int64 = 0
+}
+
 extension NSPasteboard.PasteboardType {
     /// The path of a file on the phone, dragged out of the phone's side.
     /// It is not declared as data, or Finder would accept it and save the path as a file.
@@ -26,6 +33,8 @@ extension NSPasteboard.PasteboardType {
 class FileBrowser: ObservableObject {
     @Published fileprivate(set) var path: String
     @Published var files: [FileItem] = []
+    @Published fileprivate(set) var free: Int64 = 0
+    @Published fileprivate(set) var total: Int64 = 0
     @Published var selection: Set<String> = []
     @Published var filter = ""
     @Published var problem: String?
@@ -36,7 +45,7 @@ class FileBrowser: ObservableObject {
 
     init(path: String) { self.path = path }
 
-    fileprivate func list(_ path: String) async throws -> [FileItem] { [] }
+    fileprivate func list(_ path: String) async throws -> Listing { Listing() }
     func join(_ name: String) -> String { path.isEmpty ? name : path + "/" + name }
     /// The folders above and including the open one, from the top.
     var crumbs: [(name: String, path: String)] { [] }
@@ -77,8 +86,9 @@ class FileBrowser: ObservableObject {
             do {
                 let found = try await list(next)
                 if mine == request {
-                    files = found
-                    selection.formIntersection(found.map(\.name))
+                    files = found.files
+                    (free, total) = (found.free, found.total)
+                    selection.formIntersection(found.files.map(\.name))
                 }
             } catch {
                 if mine == request { files = []; problem = error.localizedDescription }
@@ -90,6 +100,7 @@ class FileBrowser: ObservableObject {
     fileprivate func clear() {
         request += 1
         (path, files, selection, back, filter, problem, loading) = ("", [], [], [], "", nil, false)
+        (free, total) = (0, 0)
     }
 }
 
@@ -114,8 +125,8 @@ final class PhoneBrowser: FileBrowser {
         if p.ready, old?.id != p.id || old?.ready != true || files.isEmpty { reload() }
     }
 
-    override fileprivate func list(_ path: String) async throws -> [FileItem] {
-        guard let phone else { return [] }
+    override fileprivate func list(_ path: String) async throws -> Listing {
+        guard let phone else { return Listing() }
         return try await Engine.files(on: phone, in: path)
     }
 }
@@ -154,12 +165,16 @@ final class MacBrowser: FileBrowser {
         UserDefaults.standard.set(next, forKey: "macFolder")
     }
 
-    override fileprivate func list(_ path: String) async throws -> [FileItem] {
+    override fileprivate func list(_ path: String) async throws -> Listing {
         // Not on the main thread: macOS may first ask whether DroidDrop may look here.
         try await Task.detached {
             let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .fileSizeKey, .contentModificationDateKey]
-            return try FileManager.default.contentsOfDirectory(
-                at: URL(fileURLWithPath: path, isDirectory: true), includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles
+            let folder = URL(fileURLWithPath: path, isDirectory: true)
+            let disk = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey])
+            // The first is what Finder shows; drives other than the Mac's own may not have it.
+            let room = disk?.volumeAvailableCapacityForImportantUsage ?? 0
+            let files = try FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles
             ).map { url in
                 let v = try? url.resolvingSymlinksInPath().resourceValues(forKeys: keys)
                 // An app or a photo library is a folder that people treat as one file.
@@ -168,6 +183,7 @@ final class MacBrowser: FileBrowser {
                                 size: package ? -1 : Int64(v?.fileSize ?? -1),
                                 mtime: Int64(v?.contentModificationDate?.timeIntervalSince1970 ?? 0))
             }
+            return Listing(files: files, free: room > 0 ? room : Int64(disk?.volumeAvailableCapacity ?? 0), total: Int64(disk?.volumeTotalCapacity ?? 0))
         }.value
     }
 }
@@ -243,8 +259,8 @@ struct FilesView: View {
         .onChange(of: model.incoming?.type) { t in if t == "done" { mac.reload() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in mac.reload() }
         // One side has the selection, so there is one obvious next step.
-        .onChange(of: mac.selection) { s in if !s.isEmpty { phone.selection = [] } }
-        .onChange(of: phone.selection) { s in if !s.isEmpty { mac.selection = [] } }
+        .onChange(of: mac.selection) { s in if !s.isEmpty, !phone.selection.isEmpty { DispatchQueue.main.async { phone.selection = [] } } }
+        .onChange(of: phone.selection) { s in if !s.isEmpty, !mac.selection.isEmpty { DispatchQueue.main.async { mac.selection = [] } } }
     }
 
     private var online: Bool { model.phone?.ready == true || model.sending }
@@ -331,6 +347,7 @@ private struct Pane<Title: View, Items: View, Act: View, Cover: View>: View {
             .disabled(!enabled)
             .overlay { cover }
             Divider()
+            if enabled, browser.free > 0 { space }
             HStack(spacing: Space.small) {
                 Text(status).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
@@ -365,6 +382,27 @@ private struct Pane<Title: View, Items: View, Act: View, Cover: View>: View {
                 .padding(.horizontal, 12).padding(.bottom, 70)
         }
         .allowsHitTesting(false)
+    }
+
+    /// How much room is left where the open folder is.
+    private var space: some View {
+        let low = browser.free < 2_000_000_000, total = browser.total
+        return HStack(spacing: 10) {
+            Text(Format.size(browser.free) + " free" + (total > 0 ? " of " + Format.size(total) : "")).lineLimit(1).fixedSize()
+            if total > 0 {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.12))
+                        Capsule().fill(low ? Color.orange : Color.brand).frame(width: g.size.width * min(max(1 - Double(browser.free) / Double(total), 0), 1))
+                    }
+                }
+                .frame(minWidth: 0, maxWidth: 160).frame(height: 5)
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption).foregroundStyle(low ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+        .padding(.horizontal, 12).padding(.top, 8)
+        .accessibilityElement(children: .combine)
     }
 
     private var status: String {
