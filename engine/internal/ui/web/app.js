@@ -242,7 +242,7 @@ function bars() {
   else if (!q || !job || job.open && q.type === "done" && q.ok) box.hidden = true;
   else if (state.busy) {
     const verb = q.phase === "verify" ? "Checking" : job.kind === "send" ? "Sending" : "Getting";
-    const text = q.note || (!q.filesFound ? "Looking through the files" : q.phase === "verify" ? `Checking ${size(q.bytesChecked || 0)} of ${size(q.bytesToCheck || 0)}` : `${verb} ${size(moved(q))} of ${size(q.bytesFound || 0)}, ${size(q.bytesPerSec || 0)}/s`) + (state.waiting ? `, ${state.waiting} more waiting` : "");
+    const text = q.note || (!q.filesFound ? "Looking through the files" : q.phase === "verify" ? `Checking ${size(q.bytesChecked || 0)} of ${size(q.bytesToCheck || 0)}` : `${verb} ${size(moved(q))}${q.scanning ? "" : ` of ${size(q.bytesFound || 0)}`}, ${size(q.bytesPerSec || 0)}/s`) + (state.waiting ? `, ${state.waiting} more waiting` : "");
     box.hidden = false; box.replaceChildren(el("div", {}, el("p", { textContent: text }), meter(q)), el("button", { type: "button", textContent: "Stop", onclick: () => act("stop") }));
   } else {
     const send = job.kind === "send", n = q.filesDone || 0;

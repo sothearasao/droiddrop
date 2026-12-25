@@ -94,7 +94,6 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 	var skipped []verify.Item
 	var files []*file
 	err = s.transfer(ctx, func(ctx context.Context, push func(job) error) error {
-		defer s.Rep.Scanning.Store(false)
 		var batch []*file
 		var need int64
 		check := func() error {
@@ -141,9 +140,7 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 			batch = batch[:0]
 			return nil
 		}
-		err := scan.Walk(ctx, roots, func(e scan.Entry) error {
-			s.Rep.FilesFound.Add(1)
-			s.Rep.BytesFound.Add(e.Size)
+		err := scan.Walk(ctx, roots, s.Rep, func(e scan.Entry) error {
 			f := &file{Entry: e}
 			if e.Dir {
 				f.left.Store(1)
@@ -153,7 +150,7 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 				return check()
 			}
 			return nil
-		}, s.Rep.FileError)
+		})
 		if err != nil {
 			return err
 		}

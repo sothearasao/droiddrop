@@ -3,7 +3,7 @@
 # Needs Go and the Xcode Command Line Tools.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION=${1:-0.10.5}
+VERSION=${1:-0.10.7}
 APP=dist/DroidDrop.app
 B=mac/.build
 rm -rf "$APP" "dist/DroidDrop-mac-$VERSION.zip"
@@ -20,6 +20,12 @@ for pair in arm64:arm64 x86_64:amd64; do
 done
 lipo -create "${ENGINES[@]}" -output "$APP/Contents/Helpers/droiddrop"
 lipo -create "${APPS[@]}" -output "$APP/Contents/MacOS/DroidDrop"
+# Swift stamps the app with the oldest macOS it supports as the SDK too. macOS then runs it in a mode for
+# old apps, which drew the list of phones a row lower than where it took clicks.
+SDK=$(xcrun --show-sdk-version)
+vtool -set-build-version macos 13.0 "$SDK" -replace -output "$B/stamped" "$APP/Contents/MacOS/DroidDrop"
+mv "$B/stamped" "$APP/Contents/MacOS/DroidDrop"
+[ "$(vtool -show-build "$APP/Contents/MacOS/DroidDrop" | grep -c "sdk $SDK")" = 2 ] || { echo "error: wrong SDK in the app" >&2; exit 1; }
 strip -S -x "$APP/Contents/MacOS/DroidDrop" # debug data names folders on this computer
 if grep -qa "$HOME" -r "$APP"; then echo "error: the app names a folder of yours" >&2; exit 1; fi
 sed "s/__VERSION__/$VERSION/" mac/Info.plist > "$APP/Contents/Info.plist"

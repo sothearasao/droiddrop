@@ -16,7 +16,7 @@ struct ContentView: View {
                 if let e = model.incoming { IncomingBar(progress: e) }
                 if model.tab == .files, !model.phones.isEmpty {
                     if model.sending, let p = model.progress { SmallProgress(progress: p) }
-                    else if let p = model.progress, !p.ok, p.type == "done" { ResultPanel(progress: p).padding(Space.medium) }
+                    else if let p = model.progress, !p.ok, p.type == "done" { ResultPanel(progress: p, small: true) }
                     FilesView(mac: model.macFiles, phone: model.phoneFiles)
                 } else {
                     GeometryReader { space in
@@ -79,17 +79,16 @@ private struct Sidebar: View {
     @EnvironmentObject private var model: Model
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Phones").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 8)
-                ForEach(model.phones) { PhoneRow(phone: $0) }
-                if model.phones.isEmpty {
-                    Text(model.loaded ? "No phones yet" : "Looking for phones").foregroundStyle(.secondary).padding(8)
-                }
+        // Not a ScrollView: under the title bar, macOS may draw one lower than where it takes clicks.
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Phones").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 8)
+            ForEach(model.phones) { PhoneRow(phone: $0) }
+            if model.phones.isEmpty {
+                Text(model.loaded ? "No phones yet" : "Looking for phones").foregroundStyle(.secondary).padding(8)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .disabled(model.sending)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: Space.small) {
@@ -189,10 +188,19 @@ private struct SmallProgress: View {
     @EnvironmentObject private var model: Model
     let progress: Progress
 
+    private var text: String {
+        let p = progress
+        if let note = p.note { return note }
+        if p.filesFound == 0 { return "Looking through the files" }
+        if p.phase == "verify" { return "Checking \(Format.size(p.bytesChecked)) of \(Format.size(p.bytesToCheck))" }
+        let total = p.scanning ? "" : " of \(Format.size(p.bytesFound))" // not known until all are counted
+        return "\(model.current?.fetch.isEmpty == false ? "Getting" : "Sending") \(Format.size(p.bytesMoved))\(total), \(Format.size(Int64(p.bytesPerSec)))/s"
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(progress.note ?? (progress.filesFound == 0 ? "Looking through the files" : nil) ?? "\(model.current?.fetch.isEmpty == false ? "Getting" : "Sending") \(Format.size(progress.bytesMoved)) of \(Format.size(progress.bytesFound)), \(Format.size(Int64(progress.bytesPerSec)))/s")
+                Text(text)
                     .monospacedDigit().lineLimit(1)
                 Bar(fraction: progress.fraction ?? 0)
             }
@@ -437,8 +445,8 @@ private struct SendingPanel: View {
         let left = Double(p.bytesFound - p.bytesMoved)
         return [Stat("Speed", moving ? "\(Format.size(Int64(p.bytesPerSec)))/s" : "–"),
                 Stat("Time left", moving && !p.scanning && left > 0 ? Format.time(left / p.bytesPerSec) : "–"),
-                Stat("Files", (p.filesDone + p.filesSkipped).formatted(), of: p.filesFound.formatted()),
-                Stat("Size", Format.size(p.bytesMoved), of: Format.size(p.bytesFound))]
+                Stat("Files", (p.filesDone + p.filesSkipped).formatted(), of: p.scanning ? nil : p.filesFound.formatted()),
+                Stat("Size", Format.size(p.bytesMoved), of: p.scanning ? nil : Format.size(p.bytesFound))]
     }
 }
 
@@ -552,8 +560,30 @@ private struct QueueRow: View {
 private struct ResultPanel: View {
     @EnvironmentObject private var model: Model
     let progress: Progress
+    /// One bar, for above the file browser. The card's heading always takes its full height, which macOS also
+    /// measures at no width at all, so there it would push the window's contents up under the title bar.
+    var small = false
 
     var body: some View {
+        if small { bar } else { card }
+    }
+
+    private var bar: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.orange).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(title), \(Format.size(progress.bytesDone)) \(fetched ? "saved" : "sent")").fontWeight(.semibold).lineLimit(1)
+                if let detail { Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(2).help(detail) }
+            }
+            Spacer(minLength: 0)
+            Button("Try Again") { model.sendAgain() }.disabled(model.phone?.ready != true)
+            Button("Close") { model.dismissResult() }
+        }
+        .padding(12)
+        .background(Color.panel)
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: Space.medium) {
             HStack(spacing: Space.medium) {
                 Image(systemName: progress.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -589,6 +619,7 @@ private struct ResultPanel: View {
     private var fetched: Bool { model.current?.fetch.isEmpty == false }
 
     private var detail: String? {
+        if progress.message?.hasPrefix("stopped") == true { return "Try again to carry on. Files that arrived are skipped." }
         if let m = progress.message { return m }
         if !progress.ok { return "Try again to get the rest. Files that arrived are skipped." }
         return progress.filesChecked > 0 ? "Every file matches the copy on your Mac." : nil
