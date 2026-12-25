@@ -21,6 +21,16 @@ func TestWindowsNames(t *testing.T) {
 	}
 }
 
+func TestSpace(t *testing.T) {
+	free, total := Space(t.TempDir())
+	if free <= 0 || total < free {
+		t.Errorf("%d free of %d", free, total)
+	}
+	if free, total = Space("/no such folder"); free != 0 || total != 0 {
+		t.Error("made up a size")
+	}
+}
+
 func TestPlaces(t *testing.T) {
 	for _, p := range Places() {
 		if st, err := os.Stat(p.Path); err != nil || !st.IsDir() {

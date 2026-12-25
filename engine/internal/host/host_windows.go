@@ -90,3 +90,16 @@ func Complain(msg string) {
 	c, _ := syscall.UTF16PtrFromString("DroidDrop")
 	syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), 0x30)
 }
+
+// Space is how many bytes are free, and in all, on the disk that holds a folder.
+func Space(path string) (free, total int64) {
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, 0
+	}
+	r, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetDiskFreeSpaceExW").Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&free)), uintptr(unsafe.Pointer(&total)), 0)
+	if r == 0 {
+		return 0, 0
+	}
+	return free, total
+}

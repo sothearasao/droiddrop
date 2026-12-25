@@ -3,7 +3,7 @@
 # Needs Go and the Xcode Command Line Tools.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION=${1:-0.10.4}
+VERSION=${1:-0.10.5}
 APP=dist/DroidDrop.app
 B=mac/.build
 rm -rf "$APP" "dist/DroidDrop-mac-$VERSION.zip"

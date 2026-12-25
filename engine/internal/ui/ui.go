@@ -774,7 +774,7 @@ func (a *app) listPhone(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := a.output(r.Context(), "ls", "--"+p.Link, p.ID, "--json", "--", q.Path)
+	b, err := a.output(r.Context(), "ls", "--"+p.Link, p.ID, "--json", "--space", "--", q.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -784,7 +784,7 @@ func (a *app) listPhone(r *http.Request) (any, error) {
 			out.Crumbs = append(out.Crumbs, host.Place{Name: part, Path: strings.Join(strings.Split(q.Path, "/")[:i+1], "/")})
 		}
 	}
-	return out, json.Unmarshal(b, &out.Files)
+	return out, json.Unmarshal(b, &out)
 }
 
 func (a *app) send(r *http.Request) (any, error) {

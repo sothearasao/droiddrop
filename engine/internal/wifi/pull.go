@@ -27,17 +27,17 @@ const pullVersion = 4
 var errOldForFiles = errors.New("this needs DroidDrop 0.7.0 or later on the phone; please update the Android app")
 
 // List shows a folder in the phone's shared storage.
-func List(ctx context.Context, p Paired, dir string) ([]Entry, error) {
+func List(ctx context.Context, p Paired, dir string) (list []Entry, free, total int64, err error) {
 	c, hello, err := open(ctx, p.Host, p, "")
 	if err != nil {
-		return nil, Explain(ctx, p, err)
+		return nil, 0, 0, Explain(ctx, p, err)
 	}
 	defer c.close()
 	if hello.Version < pullVersion {
-		return nil, errOldForFiles
+		return nil, 0, 0, errOldForFiles
 	}
 	r, err := c.call(map[string]any{"type": "ls", "path": dir})
-	return r.Entries, err
+	return r.Entries, max(r.Free, hello.Free), r.Total, err // older apps know only what is free
 }
 
 // Puller fetches files from the phone.

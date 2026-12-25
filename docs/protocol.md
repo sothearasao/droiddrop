@@ -1,4 +1,4 @@
-# Wi-Fi protocol, version 4
+# Wi-Fi protocol, version 5
 
 The phone listens on TCP 47474 (TLS 1.3, self-signed certificate) and UDP 47475
 (discovery). A device's **id** is the lowercase hex SHA-256 of its certificate.
@@ -28,7 +28,7 @@ stores the token.
 
 ## Session
     Mac   -> {"type":"session","token":hex,"dest":"Movies/Trip"}
-    phone -> {"ok":true,"free":bytes,"version":4}
+    phone -> {"ok":true,"free":bytes,"version":5}
 
 `dest` is a folder in the phone's shared storage, created if needed; "" means the
 app's own choice. It is refused unless the app has "All files access". Version 1
@@ -56,7 +56,7 @@ Requests may be pipelined. Replies come back in order.
 
 Since version 4:
 
-* `{"type":"ls","path"}` -> `{"ok":true,"entries":[{"name","dir","size","mtime"}]}`.
+* `{"type":"ls","path"}` -> `{"ok":true,"entries":[{"name","dir","size","mtime"}],"free","total"}`. The last two are bytes on the storage, and missing from older apps.
 * `{"type":"tree","path"}` -> one or more `{"ok":true,"offers":[{"path","size","mtime"}],"more":bool}`
   with every file below the path.
 * `{"type":"get","path","size","offset","length"}` -> `{"ok":true}`, then `length` bytes and
@@ -70,3 +70,7 @@ Since version 4:
   `{"type":"answer","ask":n,"entries":[...]}` or `"error"`.
 
 A refused request answers `{"ok":false,"error":"..."}`.
+
+Since version 5 the phone answers every piece of 1 MB or more at once, and holds back other answers for a
+second at most. Older apps answer only when nothing more is coming in, so with those the computer stops
+sending every few seconds until everything sent has an answer.

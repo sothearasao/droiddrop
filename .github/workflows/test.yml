@@ -31,6 +31,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.os }}", path: shots }
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/mac-test.sh
   # Opens the apps as a person would, and takes a picture.
   package:
     runs-on: ubuntu-latest
@@ -72,7 +78,7 @@ jobs:
           Start-Process app/DroidDrop.exe; Start-Sleep 5
           if (@(Get-Process DroidDrop | Where-Object { $_.Path -like '*app*' -and $_.Parent.ProcessName -ne 'DroidDrop' }).Count -ne 1) { throw "started twice" }
           Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '127.0.0.1:47490|DroidDrop.window' } | ForEach-Object { Stop-Process $_.ProcessId -Force -ErrorAction SilentlyContinue }
-          Start-Sleep 14
+          foreach ($i in 1..75) { if (-not (Get-Process DroidDrop -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }; echo "ended after $i s"
           if (Get-Process DroidDrop -ErrorAction SilentlyContinue) { throw "still running after its window closed" }
           echo "opened, stayed single and closed"
       - name: Linux
@@ -86,7 +92,9 @@ jobs:
           sleep 15; import -window root shots/desktop.png
           pgrep -af -- '--app=http://127.0.0.1' | head -1 | cut -c1-120
           xprop -root _NET_CLIENT_LIST; kill -0 $P
-          pkill -f 'DroidDrop/window'; sleep 12
+          pkill -f 'DroidDrop/window'
+          # A few seconds, or up to a minute if the page had not loaded yet.
+          for i in $(seq 75); do kill -0 $P 2>/dev/null || break; sleep 1; done; echo "ended after $i s"
           if kill -0 $P 2>/dev/null; then echo "still running after its window closed"; exit 1; fi
           echo "opened and closed"
       - uses: actions/upload-artifact@v4

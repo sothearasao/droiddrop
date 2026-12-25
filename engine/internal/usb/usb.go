@@ -576,19 +576,36 @@ type Entry struct {
 	MTime int64  `json:"mtime"`
 }
 
-// List shows a folder on the phone.
-func List(ctx context.Context, serial, dir string) ([]Entry, error) {
+// Space is how much the storage holds, in bytes. Zero means unknown.
+type Space struct {
+	Free  int64 `json:"free"`
+	Total int64 `json:"total"`
+}
+
+// List shows a folder on the phone, and how much space is left there.
+func List(ctx context.Context, serial, dir string) ([]Entry, Space, error) {
+	var space Space
 	program, err := adb.Find()
 	if err != nil {
-		return nil, err
+		return nil, space, err
 	}
 	s := &Sender{Serial: serial, adb: program}
-	out, err := s.shell(ctx, "cd "+quote(under(dir))+" && find . -mindepth 1 -maxdepth 1 -exec stat -L -c '%F|%s|%Y|%n' {} + 2>/dev/null; [ -r . ]")
+	out, err := s.shell(ctx, "cd "+quote(under(dir))+" && find . -mindepth 1 -maxdepth 1 -exec stat -L -c '%F|%s|%Y|%n' {} + 2>/dev/null; [ -r . ] && echo // $(df -k . | tail -n 1)")
 	if err != nil {
-		return nil, errors.New("this folder cannot be opened")
+		return nil, space, errors.New("this folder cannot be opened")
 	}
 	list := []Entry{}
 	for _, line := range strings.Split(out, "\n") {
+		if df, ok := strings.CutPrefix(line, "// "); ok { // device, kilobytes, used, free
+			if f := strings.Fields(df); len(f) >= 4 {
+				total, e1 := strconv.ParseInt(f[1], 10, 64)
+				free, e2 := strconv.ParseInt(f[3], 10, 64)
+				if e1 == nil && e2 == nil {
+					space = Space{free * 1024, total * 1024}
+				}
+			}
+			continue
+		}
 		p := strings.SplitN(line, "|", 4)
 		if len(p) != 4 {
 			continue
@@ -604,7 +621,7 @@ func List(ctx context.Context, serial, dir string) ([]Entry, error) {
 		e.MTime, _ = strconv.ParseInt(p[2], 10, 64)
 		list = append(list, e)
 	}
-	return list, nil
+	return list, space, nil
 }
 
 // under is a path in shared storage; "" is the top.

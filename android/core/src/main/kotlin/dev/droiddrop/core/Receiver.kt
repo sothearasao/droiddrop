@@ -202,8 +202,9 @@ class Receiver(
         input: DataInputStream, output: DataOutputStream, places: Places, dir: File, store: Store, buf: ByteArray, blocks: BlockInput, mac: PairedMacs.PairedMac,
     ) {
         val key = mac.tokenHash
-        reply(output, ok().put("free", dir.usableSpace).put("version", 4))
+        reply(output, ok().put("free", dir.usableSpace).put("version", 5))
         output.flush()
+        var flushed = System.nanoTime()
         while (!closed) {
             val m = read(input, MAX_FRAME)
             if (macs.all().none { it.tokenHash == key }) return // removed on the phone meanwhile
@@ -236,8 +237,12 @@ class Receiver(
             }
             if (!answer.getBoolean("ok")) events.onRefused(path, answer.getString("error"))
             reply(output, answer)
-            // While more requests are already waiting, let answers collect.
-            if (input.available() == 0) output.flush()
+            // While more requests are already waiting, let answers collect, but not for long: until it has an
+            // answer, the computer has to send a piece again if the connection drops.
+            if (input.available() == 0 || m.optLong("length") >= PROMPT || System.nanoTime() - flushed > 1_000_000_000) {
+                output.flush()
+                flushed = System.nanoTime()
+            }
         }
     }
 
@@ -251,7 +256,8 @@ class Receiver(
     private fun ls(places: Places, path: String): JSONObject {
         val out = JSONArray()
         Browse.list(shared(places, ""), path).forEach { out.put(it.json()) }
-        return ok().put("entries", out)
+        val disk = shared(places, "")
+        return ok().put("entries", out).put("free", disk.usableSpace).put("total", disk.totalSpace)
     }
 
     /** Lists every file below a path, in as many frames as it takes. */
@@ -346,6 +352,8 @@ class Receiver(
         const val DISCOVERY_PORT = 47475
         const val PROBE = "DROIDDROP1?"
         private const val MAX_FRAME = 4 shl 20
+        /** Pieces at least this large are answered at once. */
+        private const val PROMPT = 1 shl 20
         private const val MAX_CONNECTIONS = 40
     }
 }

@@ -27,8 +27,9 @@ const (
 	Port         = 47474
 	DiscoverPort = 47475
 	maxFrame     = 4 << 20
-	ioTimeout    = 90 * time.Second
 )
+
+var ioTimeout = 90 * time.Second // shorter in tests
 
 // timeoutConn fails a read or write that makes no progress, such as when the
 // phone leaves the network.
@@ -41,7 +42,12 @@ func (c timeoutConn) Read(p []byte) (int, error) {
 
 func (c timeoutConn) Write(p []byte) (int, error) {
 	c.SetWriteDeadline(time.Now().Add(ioTimeout))
-	return c.Conn.Write(p)
+	n, err := c.Conn.Write(p)
+	if err == nil {
+		// The phone is taking data, so it is there, even if its answers come later.
+		c.SetReadDeadline(time.Now().Add(ioTimeout))
+	}
+	return n, err
 }
 
 type conn struct {
@@ -106,6 +112,7 @@ type reply struct {
 	Proof string `json:"proof"`
 	Token string `json:"token"`
 	Free  int64  `json:"free"`
+	Total int64  `json:"total"`
 
 	Version int      `json:"version"`
 	Folders []string `json:"folders"`
