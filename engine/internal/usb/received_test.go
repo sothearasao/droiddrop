@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"droiddrop/internal/adb"
 	"droiddrop/internal/event"
 	"droiddrop/internal/scan"
 )
@@ -57,6 +58,9 @@ func send(t *testing.T, mode string, during func(took, shown int64)) (*event.Rep
 	if err := os.WriteFile(big, make([]byte, size), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	direct := adb.Direct // Windows talks to the adb server itself, which would pass by the fake one
+	adb.Direct = false
+	t.Cleanup(func() { adb.Direct = direct })
 	t.Setenv("FAKE_ADB", mode)
 	t.Setenv("FAKE_TOOK", note)
 	st, _ := os.Stat(big)
