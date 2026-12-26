@@ -12,6 +12,6 @@ fi
 # adb -s SERIAL shell -T SCRIPT
 [ "$1" = -s ] && [ "$3" = shell ] && [ "$4" = -T ] || { echo "unexpected: $*" >&2; exit 64; }
 if [ -n "$FAKE_ADB_FAIL_ONCE" ] && [ -e "$FAKE_ADB_FAIL_ONCE" ]; then
-  case "$5" in tar*) rm "$FAKE_ADB_FAIL_ONCE"; head -c 100000 >/dev/null; echo "error: closed" >&2; exit 1;; esac
+  case "$5" in *"tar -xof"*) rm "$FAKE_ADB_FAIL_ONCE"; head -c 100000 >/dev/null; echo "error: closed" >&2; exit 1;; esac
 fi
 PATH="$(dirname "$0")/phone:$PATH" exec sh -c "$5"
