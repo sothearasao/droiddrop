@@ -340,7 +340,7 @@ func (s *Sender) sendBatch(ctx context.Context, batch []scan.Entry) ([]scan.Entr
 				return nil, context.Cause(ctx)
 			}
 		}
-		ok, failed, n, err := s.tarOnce(ctx, batch)
+		ok, failed, err := s.tarOnce(ctx, batch)
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
 		}
@@ -360,7 +360,6 @@ func (s *Sender) sendBatch(ctx context.Context, batch []scan.Entry) ([]scan.Entr
 			s.Rep.FilesDone.Add(int64(len(ok)))
 			return ok, nil
 		}
-		s.Rep.BytesDone.Add(-n)
 		last = err
 	}
 	return nil, fmt.Errorf("USB transfer failed after %d tries: %w", attempts, last)
@@ -386,26 +385,34 @@ type fileErr struct {
 	err  error
 }
 
-func (s *Sender) tarOnce(ctx context.Context, batch []scan.Entry) (ok []scan.Entry, failed []fileErr, sent int64, err error) {
-	cmd := adb.Command(ctx, s.adb, s.Serial, "tar -xof - -C "+quote(s.Dest)+"; echo END $?")
+func (s *Sender) tarOnce(ctx context.Context, batch []scan.Entry) (ok []scan.Entry, failed []fileErr, err error) {
+	cmd := adb.Command(ctx, s.adb, s.Serial, untar(s.Dest))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, err
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	cmd.WaitDelay = 5 * time.Second
 	if err := cmd.Start(); err != nil {
-		return nil, nil, 0, err
+		return nil, nil, err
 	}
+	// Wait would only do this at the end, and a program left behind by adb could hold it open.
+	defer context.AfterFunc(ctx, func() { stdout.Close() })()
+	got := newReceived(&s.Rep.BytesDone)
+	followed := make(chan struct{})
+	go func() { got.follow(stdout); close(followed) }()
 
-	bw := bufio.NewWriterSize(stdin, 256<<10)
+	bw := bufio.NewWriterSize(paced{stdin, got}, 256<<10)
 	tw := tar.NewWriter(bw)
 	buf := make([]byte, 1<<20)
 	werr := func() error {
 		for _, e := range batch {
-			n, ferr, serr := writeEntry(tw, e, buf, &s.Rep.BytesDone)
-			sent += n
+			ferr, serr := writeEntry(tw, e, buf, got)
 			if serr != nil {
 				return serr
 			}
@@ -421,42 +428,44 @@ func (s *Sender) tarOnce(ctx context.Context, batch []scan.Entry) (ok []scan.Ent
 		return bw.Flush()
 	}()
 	stdin.Close()
+	<-followed
 	cerr := cmd.Wait()
-	// Without this last line the connection broke before tar was done.
-	status, ended := strings.CutPrefix(strings.TrimSpace(stdout.String()), "END ")
-	if werr != nil || cerr != nil || !ended || status != "0" {
-		msg := strings.TrimSpace(stderr.String())
-		if werr == nil && cerr == nil && ended {
-			return ok, failed, sent, refused{msg}
+	// Without a status the connection broke before tar was done.
+	msg := strings.TrimSpace(stderr.String())
+	if werr == nil && cerr == nil && got.status != "" {
+		got.finish(true)
+		if got.status != "0" {
+			return ok, failed, refused{msg}
 		}
-		if msg == "" && werr == nil && cerr == nil {
-			msg = "the USB connection was cut off"
-		}
-		if msg == "" {
-			msg = errors.Join(werr, cerr).Error()
-		}
-		return nil, nil, sent, errors.New(msg)
+		return ok, failed, nil
 	}
-	return ok, failed, sent, nil
+	got.finish(false)
+	if msg == "" && werr == nil && cerr == nil {
+		return nil, nil, errGone
+	}
+	if msg == "" {
+		msg = errors.Join(werr, cerr).Error()
+	}
+	return nil, nil, errors.New(msg)
 }
 
 // writeEntry separates problems with one file (ferr) from a broken stream (serr).
-func writeEntry(tw *tar.Writer, e scan.Entry, buf []byte, count interface{ Add(int64) int64 }) (n int64, ferr, serr error) {
+func writeEntry(tw *tar.Writer, e scan.Entry, buf []byte, count interface{ Add(int64) int64 }) (ferr, serr error) {
 	h := &tar.Header{Name: e.Rel, Mode: 0o644, ModTime: time.Unix(e.MTime, 0), Format: tar.FormatGNU, Typeflag: tar.TypeReg}
 	if e.Dir {
 		h.Name, h.Mode, h.Typeflag, h.ModTime = e.Rel+"/", 0o755, tar.TypeDir, time.Now().Truncate(time.Second)
-		return 0, nil, tw.WriteHeader(h)
+		return nil, tw.WriteHeader(h)
 	}
 	f, err := os.Open(e.Local)
 	if err != nil {
-		return 0, err, nil
+		return err, nil
 	}
 	defer f.Close()
 	h.Size = e.Size
 	if err := tw.WriteHeader(h); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	for n < e.Size {
+	for n := int64(0); n < e.Size; {
 		want := min(int64(len(buf)), e.Size-n)
 		m, rerr := io.ReadFull(f, buf[:want])
 		if rerr != nil {
@@ -468,7 +477,7 @@ func writeEntry(tw *tar.Writer, e scan.Entry, buf []byte, count interface{ Add(i
 			clear(buf[m:want])
 		}
 		if _, err := tw.Write(buf[:want]); err != nil {
-			return n, ferr, err
+			return ferr, err
 		}
 		n += want
 		count.Add(want)
@@ -483,7 +492,7 @@ func writeEntry(tw *tar.Writer, e scan.Entry, buf []byte, count interface{ Add(i
 		h.Size, h.ModTime = 0, time.Unix(0, 0)
 		serr = tw.WriteHeader(h)
 	}
-	return n, ferr, serr
+	return ferr, serr
 }
 
 type remote struct{ size, mtime int64 }
