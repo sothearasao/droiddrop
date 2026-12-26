@@ -28,6 +28,7 @@ type Item struct {
 	Had int64 // bytes that were already there, and so were not sent
 
 	sent bool
+	show *event.File
 }
 
 // Skipped reports whether the whole file was already there.
@@ -46,8 +47,9 @@ type Phone struct {
 	// PieceSize splits large files, if above zero.
 	PieceSize int64
 	// Hash returns the SHA-256 of each piece on the phone, in hex, or "" if
-	// the file is missing or has another size.
-	Hash func(ctx context.Context, worker int, p []Piece) ([]string, error)
+	// the file is missing or has another size. It may call read with the bytes
+	// the phone has gone through so far.
+	Hash func(ctx context.Context, worker int, p []Piece, read func(int64)) ([]string, error)
 	// Resend sends files even though they seem to be there. It reports files
 	// that fail and returns those that were sent.
 	Resend func(ctx context.Context, e []scan.Entry) ([]scan.Entry, error)
@@ -98,8 +100,9 @@ func check(ctx context.Context, rep *event.Reporter, workers int, items []Item, 
 	rep.FilesChecked.Store(0)
 	rep.BytesChecked.Store(0)
 	var total int64
-	for _, it := range items {
-		total += it.Size
+	for i := range items {
+		total += items[i].Size
+		items[i].show = event.NewFile(items[i].Rel, items[i].Size)
 	}
 	rep.FilesToCheck.Store(int64(len(items)))
 	rep.BytesToCheck.Store(total)
@@ -118,18 +121,22 @@ func check(ctx context.Context, rep *event.Reporter, workers int, items []Item, 
 		go func() {
 			defer wg.Done()
 			buf := make([]byte, 1<<20)
+			stream := rep.Stream()
+			defer stream.Close()
 			for b := range batches {
 				var remote []string
 				var rerr error
+				both := &progress{rep: rep, file: b[0].show, most: b[0].Len, single: len(b) == 1}
 				done := make(chan struct{})
 				go func() { // both sides read at the same time
 					defer close(done)
-					remote, rerr = ph.Hash(ctx, w, b)
+					remote, rerr = ph.Hash(ctx, w, b, both.phone)
 				}()
 				local := make([]string, len(b))
 				lerrs := make([]error, len(b))
 				for i, p := range b {
-					local[i], lerrs[i] = hashLocal(ctx, p, buf)
+					stream.Show(p.show)
+					local[i], lerrs[i] = hashLocal(ctx, p, buf, both.computer)
 				}
 				<-done
 				if rerr != nil {
@@ -140,6 +147,7 @@ func check(ctx context.Context, rep *event.Reporter, workers int, items []Item, 
 					cancel(errors.New("the phone sent an invalid reply"))
 					return
 				}
+				both.end()
 				mu.Lock()
 				for i, p := range b {
 					if lerrs[i] != nil {
@@ -148,6 +156,7 @@ func check(ctx context.Context, rep *event.Reporter, workers int, items []Item, 
 						differs[p.Item] = true
 					}
 					rep.BytesChecked.Add(p.Len)
+					p.show.Add(p.Len)
 					if p.Off+p.Len == p.Size {
 						rep.FilesChecked.Add(1)
 					}
@@ -212,7 +221,47 @@ func check(ctx context.Context, rep *event.Reporter, workers int, items []Item, 
 	return bad, nil
 }
 
-func hashLocal(ctx context.Context, p Piece, buf []byte) (string, error) {
+// progress follows one large piece. It is as far as the slower side.
+type progress struct {
+	rep    *event.Reporter
+	file   *event.File
+	most   int64
+	single bool
+
+	mu                 sync.Mutex
+	here, there, sofar int64
+}
+
+func (p *progress) phone(n int64)    { p.set(&p.there, n) }
+func (p *progress) computer(n int64) { p.set(&p.here, n) }
+
+func (p *progress) set(side *int64, n int64) {
+	if !p.single {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	*side = min(n, p.most)
+	if n := min(p.here, p.there); n > p.sofar {
+		p.add(n - p.sofar)
+	}
+}
+
+func (p *progress) add(n int64) {
+	p.sofar += n
+	p.rep.BytesChecked.Add(n)
+	p.file.Add(n)
+}
+
+// end takes back what was counted: the caller counts whole pieces.
+func (p *progress) end() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.single = false
+	p.add(-p.sofar)
+}
+
+func hashLocal(ctx context.Context, p Piece, buf []byte, read func(int64)) (string, error) {
 	f, err := os.Open(p.Local)
 	if err != nil {
 		return "", err
@@ -220,12 +269,15 @@ func hashLocal(ctx context.Context, p Piece, buf []byte) (string, error) {
 	defer f.Close()
 	h := sha256.New()
 	r := io.NewSectionReader(f, p.Off, p.Len)
+	var at int64
 	for {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
 		n, err := r.Read(buf)
 		h.Write(buf[:n])
+		at += int64(n)
+		read(at)
 		if err == io.EOF {
 			break
 		}

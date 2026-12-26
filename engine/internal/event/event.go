@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -36,6 +37,9 @@ type Event struct {
 	BytesChecked  int64  `json:"bytesChecked"`
 	BytesToCheck  int64  `json:"bytesToCheck"`
 	FilesRepaired int64  `json:"filesRepaired"`
+
+	Active  []Active `json:"active,omitempty"`  // files on the move now, in progress events
+	Streams int      `json:"streams,omitempty"` // how many run at the same time
 }
 
 type Reporter struct {
@@ -50,6 +54,9 @@ type Reporter struct {
 	BytesDone, BytesSkipped atomic.Int64
 	Scanning                atomic.Bool
 
+	streamsMu sync.Mutex
+	streams   []*Stream
+
 	json   bool
 	emitTo func(any) // used instead of out
 	job    string
@@ -60,14 +67,15 @@ type Reporter struct {
 	wg     sync.WaitGroup
 	start  time.Time
 
-	lastBytes int64
-	lastTime  time.Time
-	speed     float64
+	speed  float64
+	recent []sample
+	during string // the phase they are from
 }
 
 func New(out io.Writer, asJSON bool) *Reporter {
 	now := time.Now()
-	r := &Reporter{json: asJSON, out: out, stop: make(chan struct{}), start: now, lastTime: now}
+	r := &Reporter{json: asJSON, out: out, stop: make(chan struct{}), start: now,
+		recent: []sample{{now, 0}}, during: "send"}
 	r.Scanning.Store(true)
 	r.phase.Store("send")
 	r.note.Store("")
@@ -132,6 +140,32 @@ func (r *Reporter) Finish(err error) bool {
 	return e.OK
 }
 
+type sample struct {
+	at    time.Time
+	bytes int64
+}
+
+// window is long enough that the speed, and the time left, stay readable:
+// what arrives is only known in steps of several megabytes.
+const window = 4 * time.Second
+
+// pace is the speed over the last few seconds.
+func (r *Reporter) pace(now time.Time, phase string, bytes int64) float64 {
+	if phase != r.during {
+		r.recent, r.during = nil, phase
+	}
+	r.recent = append(r.recent, sample{now, bytes})
+	for len(r.recent) > 2 && now.Sub(r.recent[1].at) >= window {
+		r.recent = r.recent[1:]
+	}
+	first := r.recent[0]
+	dt := now.Sub(first.at).Seconds()
+	if dt <= 0 || bytes < first.bytes { // a retry took bytes back
+		return 0
+	}
+	return float64(bytes-first.bytes) / dt
+}
+
 func (r *Reporter) emit(e Event) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -148,23 +182,20 @@ func (r *Reporter) emit(e Event) {
 	now := time.Now()
 	switch e.Type {
 	case "progress":
-		if dt := now.Sub(r.lastTime).Seconds(); dt > 0 {
-			inst := float64(e.BytesDone-r.lastBytes) / dt
-			if inst < 0 { // a retry took bytes back
-				inst = 0
-			}
-			if r.speed == 0 {
-				r.speed = inst
-			} else {
-				r.speed = 0.8*r.speed + 0.2*inst
-			}
-			r.lastBytes, r.lastTime = e.BytesDone, now
+		if n := e.BytesDone; e.Phase != "verify" {
+			r.speed = r.pace(now, e.Phase, n)
+		} else {
+			r.speed = r.pace(now, e.Phase, e.BytesChecked)
 		}
-		e.BytesPerSec = r.speed
 	case "done": // average over the whole run
 		if dt := now.Sub(r.start).Seconds(); dt > 0 {
 			e.BytesPerSec = float64(e.BytesDone) / dt
 		}
+	}
+
+	if e.Type != "done" { // a failed file in between must not blank the screen
+		e.BytesPerSec = r.speed
+		e.Active, e.Streams = r.active()
 	}
 
 	e.Job = r.job
@@ -187,12 +218,12 @@ func (r *Reporter) emit(e Event) {
 		fmt.Fprintf(r.out, "\r\033[Kfailed: %s: %s\n", e.Path, e.Message)
 	case "progress":
 		if e.Phase == "verify" {
-			fmt.Fprintf(r.out, "\r\033[Kchecking %d/%d files  %s/%s", e.FilesChecked, e.FilesToCheck,
-				Bytes(e.BytesChecked), Bytes(e.BytesToCheck))
+			fmt.Fprintf(r.out, "\r\033[Kchecking %d/%d files  %s/%s%s", e.FilesChecked, e.FilesToCheck,
+				Bytes(e.BytesChecked), Bytes(e.BytesToCheck), current(e))
 			return
 		}
-		fmt.Fprintf(r.out, "\r\033[K%d/%d files  %s/%s  %s/s", e.FilesDone+e.FilesSkipped, e.FilesFound,
-			Bytes(e.BytesDone+e.BytesSkipped), Bytes(e.BytesFound), Bytes(int64(e.BytesPerSec)))
+		fmt.Fprintf(r.out, "\r\033[K%d/%d files  %s/%s  %s/s%s", e.FilesDone+e.FilesSkipped, e.FilesFound,
+			Bytes(e.BytesDone+e.BytesSkipped), Bytes(e.BytesFound), Bytes(int64(e.BytesPerSec)), current(e))
 	case "done":
 		fmt.Fprintf(r.out, "\r\033[K%d sent, %d already there, %d failed  %s at %s/s\n", e.FilesDone,
 			e.FilesSkipped, e.FilesFailed, Bytes(e.BytesDone), Bytes(int64(e.BytesPerSec)))
@@ -203,6 +234,21 @@ func (r *Reporter) emit(e Event) {
 			fmt.Fprintln(r.out, "error:", e.Message)
 		}
 	}
+}
+
+// current names a file on the move, short enough for one line.
+func current(e Event) string {
+	if len(e.Active) == 0 {
+		return ""
+	}
+	name := []rune(path.Base(e.Active[0].Path))
+	if len(name) > 28 {
+		name = append(name[:27], '…')
+	}
+	if n := len(e.Active) - 1; n > 0 {
+		return fmt.Sprintf("  %s and %d more", string(name), n)
+	}
+	return "  " + string(name)
 }
 
 func Bytes(n int64) string {

@@ -115,7 +115,9 @@ async function main() {
   // ---- Stopping
   const big = join(sd, "DCIM", "Camera", "big.bin"); writeFileSync(big, Buffer.alloc(1)); const chunk = randomBytes(64e6); for (let i = 0; i < 24; i++) writeFileSync(big, chunk, { flag: "a" });
   await press("#there .reload"); await click(await at("there", "big.bin")); await press("#there .move");
-  await until(() => ev(`[...document.querySelectorAll("#progress button")].some(b => b.textContent === "Stop")`), "Stop"); await wait(150);
+  await until(() => ev(`[...document.querySelectorAll("#progress button")].some(b => b.textContent === "Stop")`), "Stop");
+  await until(() => ev(`[...document.querySelectorAll("#progress ul.now li")].some(l => /big\\.bin/.test(l.textContent) && l.querySelector("progress").value > 0)`), "the file on the move"); await shot("moving");
+  check(/Getting 1 file/.test(await ev(`document.querySelector("#progress small.now").textContent`)), "how many at once");
   await ev(`[...document.querySelectorAll("#progress button")].find(b => b.textContent === "Stop").click()`); await idle();
   check(/[Ss]topped/.test(await ev(`document.querySelector("#progress").textContent`)) && !existsSync(join(pc, "big.bin")), "stopping: " + await ev(`document.querySelector("#progress").textContent`));
   rmSync(big); pass("stops when asked, and leaves nothing half done");

@@ -383,7 +383,17 @@ private fun ReceiveCard() {
                     Stat("Received", formatBytes(s.bytes), Modifier.weight(1f))
                     if (receiving) Stat("Speed", "${formatBytes(s.bytesPerSecond)}/s", Modifier.weight(1f))
                 }
-                Text(s.lastFile, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                if (receiving && s.arriving.isNotEmpty()) {
+                    val n = s.arriving.size
+                    val what = if (n == 1) "1 file" else "$n files"
+                    Text(
+                        "Receiving $what" + if (s.arrivingOver > n) " over ${s.arrivingOver} connections" else if (n > 1) " at once" else "",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    s.arriving.forEach { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
+                } else if (s.lastFile.isNotEmpty()) {
+                    Text("Last: ${s.lastFile}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                }
             }
             s.error?.let { Text(it, color = colors.error) }
         }

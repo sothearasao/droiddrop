@@ -2,11 +2,14 @@ package usb
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"io"
 	"strconv"
 	"strings"
 	"sync"
+
+	"droiddrop/internal/event"
 )
 
 // adb takes data much faster than the cable carries it and keeps the rest in
@@ -23,32 +26,49 @@ const stuck = 300
 // untar is the phone's side. It prints "AT bytes" as it goes, or "NO" if this
 // phone cannot tell, and ends with "END status".
 func untar(dest string) string {
-	return "exec 3<&0; tar -xof - -C " + quote(dest) + " <&3 & p=$!; " +
-		"(read -r k n </proc/$p/io || echo NO; " +
-		"while sleep 0.1 </dev/null >/dev/null 2>&1 3<&-; do read -r k n </proc/$p/io && echo AT $n; done) 2>/dev/null 3<&- & q=$!; " +
-		"wait $p; s=$?; kill $q; echo END $s"
+	return "exec 3<&0; tar -xof - -C " + quote(dest) + " <&3 & " + reports("") + "echo END $s"
+}
+
+// reports is shell code that prints how much the program just started has read,
+// as "AT bytes" ten times a second, until it ends with status $s. It prints
+// "NO" if this phone cannot tell. to is where to print, such as ">&2".
+func reports(to string) string {
+	return "p=$!; (exec 3<&- " + to + " 2>/dev/null; read -r k n </proc/$p/io || echo NO; " +
+		"while sleep 0.1 </dev/null >/dev/null; do read -r k n </proc/$p/io && echo AT $n; done) & q=$!; " +
+		"wait $p; s=$?; kill $q; "
 }
 
 var errGone = errors.New("the USB connection was cut off")
 
+// part is one file in the stream.
+type part struct {
+	file        *event.File
+	start, size int64 // where its contents are
+}
+
 // received follows one stream: what was written, and what the phone has read.
 type received struct {
-	count interface{ Add(int64) int64 } // the progress people see
+	rep    *event.Reporter // the progress people see
+	stream *event.Stream
 
 	mu      sync.Mutex
 	change  *sync.Cond
-	written int64 // of the stream
-	files   int64 // of that, file contents
+	written int64 // to adb
+	packed  int64 // of the archive
 	at      int64 // read by the phone
-	shown   int64 // added to count so far
-	same    int   // reports in a row without news
-	blind   bool  // the phone cannot tell
+	parts   []part
+	passed  int   // parts the phone has read whole
+	inside  int64 // and what it has of the next one
+	files   int64 // counted so far
+	bytes   int64
+	same    int  // reports in a row without news
+	blind   bool // the phone cannot tell
 	closed  bool
 	status  string
 }
 
-func newReceived(count interface{ Add(int64) int64 }) *received {
-	r := &received{count: count}
+func newReceived(rep *event.Reporter, stream *event.Stream) *received {
+	r := &received{rep: rep, stream: stream}
 	r.change = sync.NewCond(&r.mu)
 	return r
 }
@@ -81,38 +101,59 @@ func (r *received) follow(out io.Reader) {
 	r.mu.Unlock()
 }
 
+// begin notes that a file's contents come next in the archive.
+func (r *received) begin(name string, size int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.parts = append(r.parts, part{event.NewFile(name, size), r.packed, size})
+	r.show()
+}
+
+// Write counts the archive as it is made.
+func (r *received) Write(b []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.packed += int64(len(b))
+	if r.blind {
+		r.show()
+	}
+	return len(b), nil
+}
+
 // show brings the progress up to date.
 func (r *received) show() {
-	n := r.files
+	pos := r.packed
 	if !r.blind {
-		n = min(n, r.at)
+		pos = min(pos, r.at)
 	}
-	if n > r.shown {
-		r.count.Add(n - r.shown)
-		r.shown = n
+	for ; r.passed < len(r.parts); r.passed++ {
+		p := r.parts[r.passed]
+		n := min(max(pos-p.start, 0), p.size)
+		p.file.Add(n - r.inside)
+		r.count(0, n-r.inside)
+		r.inside = n
+		r.stream.Show(p.file)
+		if pos < p.start || n < p.size {
+			break
+		}
+		r.count(1, 0)
+		r.inside = 0
 	}
 	r.change.Broadcast()
 }
 
-// Add counts file contents that were written to the stream.
-func (r *received) Add(n int64) int64 {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.files += n
-	r.show()
-	return r.files
+func (r *received) count(files, bytes int64) {
+	r.files += files
+	r.bytes += bytes
+	r.rep.FilesDone.Add(files)
+	r.rep.BytesDone.Add(bytes)
 }
 
-// finish settles the progress: everything arrived, or this try counts for nothing.
-func (r *received) finish(ok bool) {
+// settle sets what this stream has added, now that the outcome is known.
+func (r *received) settle(files, bytes int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	n := int64(0)
-	if ok {
-		n = r.files
-	}
-	r.count.Add(n - r.shown)
-	r.shown = n
+	r.count(files-r.files, bytes-r.bytes)
 }
 
 // paced writes to the phone, waiting whenever it is too far ahead.
@@ -135,3 +176,32 @@ func (p paced) Write(b []byte) (int, error) {
 	}
 	return p.w.Write(b)
 }
+
+// reading takes the phone's reports out of a program's error messages.
+type reading struct {
+	read func(int64)
+	line []byte
+	text bytes.Buffer // not embedded, or copying would go around Write
+}
+
+func (r *reading) Reset() { r.line = nil; r.text.Reset() }
+
+func (r *reading) Write(b []byte) (int, error) {
+	r.line = append(r.line, b...)
+	for {
+		l, rest, ok := bytes.Cut(r.line, []byte("\n"))
+		if !ok {
+			return len(b), nil
+		}
+		r.line = rest
+		word, num, _ := strings.Cut(strings.TrimSpace(string(l)), " ")
+		if n, err := strconv.ParseInt(num, 10, 64); word == "AT" && err == nil {
+			r.read(n)
+		} else if word != "NO" {
+			r.text.Write(append(l, '\n'))
+		}
+	}
+}
+
+// String also has a last line without an end.
+func (r *reading) String() string { return r.text.String() + string(r.line) }

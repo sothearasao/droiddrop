@@ -60,6 +60,15 @@ type file struct {
 	left   atomic.Int32
 	failed atomic.Bool
 	sent   atomic.Bool
+	show   *event.File
+}
+
+func newFile(e scan.Entry) *file { return &file{Entry: e, show: event.NewFile(e.Rel, e.Size)} }
+
+// count adds to the progress, or takes back what did not arrive.
+func (s *Sender) count(f *file, n int64) {
+	s.Rep.BytesDone.Add(n)
+	f.show.Add(n)
 }
 
 type job struct {
@@ -123,6 +132,7 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 				var todo []job
 				todo, f.had = split(f, r.Files[i].Chunks)
 				s.Rep.BytesSkipped.Add(f.had)
+				f.show.Add(f.had)
 				need += f.Size - f.had
 				if need > hello.Free {
 					return errors.New("not enough free space on the phone")
@@ -141,7 +151,7 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 			return nil
 		}
 		err := scan.Walk(ctx, roots, s.Rep, func(e scan.Entry) error {
-			f := &file{Entry: e}
+			f := newFile(e)
 			if e.Dir {
 				f.left.Store(1)
 				return push(job{f: f})
@@ -173,7 +183,7 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 	}
 	return verify.Run(ctx, s.Rep, s.Streams, items, verify.Phone{
 		PieceSize: splitAbove, // so that one answer never takes long
-		Hash: func(ctx context.Context, w int, ps []verify.Piece) ([]string, error) {
+		Hash: func(ctx context.Context, w int, ps []verify.Piece, _ func(int64)) ([]string, error) {
 			req := make([]map[string]any, len(ps))
 			for i, p := range ps {
 				req[i] = map[string]any{"path": p.Rel, "size": p.Size, "offset": p.Off, "length": p.Len}
@@ -190,7 +200,7 @@ func (s *Sender) resend(ctx context.Context, all []scan.Entry) (sent []scan.Entr
 	files := make([]*file, len(all))
 	err = s.transfer(ctx, func(_ context.Context, push func(job) error) error {
 		for i, e := range all {
-			f := &file{Entry: e}
+			f := newFile(e)
 			files[i] = f
 			todo, _ := split(f, nil)
 			f.left.Store(int32(len(todo)))
@@ -270,7 +280,8 @@ func split(f *file, have []int) (todo []job, had int64) {
 
 // worker sends jobs over one connection and reconnects if it drops.
 func (s *Sender) worker(ctx context.Context, jobs <-chan job) error {
-	w := &session{s: s, buf: make([]byte, 1<<20), sum: sha256.New(), pack: newBlockWriter()}
+	w := &session{s: s, buf: make([]byte, 1<<20), sum: sha256.New(), pack: newBlockWriter(), stream: s.Rep.Stream()}
+	defer w.stream.Close()
 	for try := 0; ; {
 		c, hello, err := open(ctx, s.addr(), s.Phone, s.Dest)
 		if err == nil {
@@ -315,6 +326,7 @@ type session struct {
 	prompt bool  // the app answers each large piece at once
 	redo   []job // sent but not confirmed before the connection dropped
 	acked  int
+	stream *event.Stream
 }
 
 type flight struct {
@@ -347,7 +359,7 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 				c.close() // unblocks the writer
 			}
 			unacked = append(unacked, f.job)
-			w.s.Rep.BytesDone.Add(-f.len)
+			w.s.count(f.f, -f.len)
 			open.Done()
 		}
 		ackErr <- failed
@@ -382,7 +394,7 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 			}
 			n, rerr, err := w.write(c, j)
 			if err != nil {
-				w.s.Rep.BytesDone.Add(-n)
+				w.s.count(j.f, -n)
 				todo = append([]job{j}, todo...)
 				return err
 			}
@@ -428,7 +440,7 @@ func (s *Sender) finish(f flight, err error) {
 		err = f.readErr // explains the refusal better than a bad checksum does
 	}
 	if err != nil {
-		s.Rep.BytesDone.Add(-f.len)
+		s.count(f.f, -f.len)
 		if !f.f.failed.Swap(true) {
 			s.Rep.FileError(f.f.Local, err)
 		}
@@ -442,6 +454,7 @@ func (s *Sender) finish(f flight, err error) {
 // write sends one job. rerr is a problem reading the file; err a broken
 // connection. On rerr the checksum is spoiled so the phone drops the data.
 func (w *session) write(c *conn, j job) (n int64, rerr, err error) {
+	w.stream.Show(j.f.show)
 	if j.f.Dir {
 		return 0, nil, c.send(map[string]any{"type": "mkdir", "path": j.f.Rel})
 	}
@@ -472,7 +485,7 @@ func (w *session) write(c *conn, j job) (n int64, rerr, err error) {
 			return n, rerr, err
 		}
 		n += int64(len(b))
-		w.s.Rep.BytesDone.Add(int64(len(b)))
+		w.s.count(j.f, int64(len(b)))
 	}
 	if rerr == nil {
 		if st, serr := f.Stat(); serr != nil || st.Size() != j.f.Size || st.ModTime().Unix() != j.f.MTime {
