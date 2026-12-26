@@ -37,10 +37,28 @@ struct Progress: Decodable, Equatable {
     var bytesChecked: Int64 = 0
     var bytesToCheck: Int64 = 0
     var filesRepaired = 0
+    var active: [Active]?
+    var streams: Int?
+
+    /// A file on the move right now.
+    struct Active: Decodable, Equatable {
+        let path: String
+        let size: Int64
+        let done: Int64
+        var name: String { (path as NSString).lastPathComponent }
+    }
 }
 
 extension Progress {
     var bytesMoved: Int64 { bytesDone + bytesSkipped }
+
+    /// How many files move at the same time, such as "Sending 4 files at once".
+    func atOnce(_ verb: String) -> String? {
+        guard let files = active?.count, files > 0 else { return nil }
+        let n = max(streams ?? 0, files), what = files == 1 ? "1 file" : "\(files) files"
+        if n > files { return "\(verb) \(what) over \(n) connections" }
+        return "\(verb) \(what)" + (n > 1 ? " at once" : "")
+    }
 
     /// How far along the current step is, or nil while files are still being counted.
     var fraction: Double? {

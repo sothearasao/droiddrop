@@ -39,6 +39,8 @@ class Receiver(
         fun onConnections(count: Int) {}
         fun onBytes(count: Long) {}
         fun onFile(file: File) {}
+        /** The file a connection is receiving now, or null once that connection is gone. */
+        fun onReceiving(connection: Any, path: String?) {}
         fun onRefused(path: String, reason: String) {}
         fun onPaired(mac: String) {}
     }
@@ -195,7 +197,11 @@ class Receiver(
         val temp = File(places.default, Store.TEMP_DIR)
         val store = stores.computeIfAbsent(dir.path + "\n" + temp.path) { Store(dir, temp, events::onFile) }
         val buf = ByteArray(256 * 1024)
-        BlockInput(input).use { requests(input, output, places, dir, store, buf, it, mac) }
+        try {
+            BlockInput(input).use { requests(input, output, places, dir, store, buf, it, mac) }
+        } finally {
+            events.onReceiving(input, null)
+        }
     }
 
     private fun requests(
@@ -230,6 +236,7 @@ class Receiver(
                 "file" -> {
                     val c = Store.Chunk(path, m.getLong("size"), m.getLong("mtime"), m.getInt("index"), m.getLong("offset"), m.getLong("length"))
                     if (c.length < 0) return
+                    events.onReceiving(input, path)
                     val body = if (m.optBoolean("blocks")) blocks else input
                     answer { store.receive(c, input, buf, body, events::onBytes); ok() }
                 }

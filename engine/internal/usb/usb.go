@@ -142,8 +142,10 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			stream := s.Rep.Stream()
+			defer stream.Close()
 			for b := range batches {
-				ok, err := s.sendBatch(ctx, b)
+				ok, err := s.sendBatch(ctx, stream, b)
 				if err != nil {
 					cancel(err)
 					return
@@ -220,13 +222,15 @@ func (s *Sender) Send(ctx context.Context, inputs []string) error {
 
 // resend sends files without looking at what the phone has.
 func (s *Sender) resend(ctx context.Context, all []scan.Entry) (sent []scan.Entry, err error) {
+	stream := s.Rep.Stream()
+	defer stream.Close()
 	for len(all) > 0 {
 		n, size := 0, int64(0)
 		for n < len(all) && n < batchFiles && (n == 0 || size+all[n].Size <= batchBytes) {
 			size += all[n].Size
 			n++
 		}
-		ok, err := s.sendBatch(ctx, all[:n])
+		ok, err := s.sendBatch(ctx, stream, all[:n])
 		if err != nil {
 			return sent, err
 		}
@@ -236,18 +240,24 @@ func (s *Sender) resend(ctx context.Context, all []scan.Entry) (sent []scan.Entr
 }
 
 // hash runs the phone's own sha256sum.
-func (s *Sender) hash(ctx context.Context, _ int, ps []verify.Piece) ([]string, error) {
+func (s *Sender) hash(ctx context.Context, _ int, ps []verify.Piece, read func(int64)) ([]string, error) {
 	var names strings.Builder // passed on stdin, where length and odd names do not matter
 	for _, p := range ps {
 		names.WriteString("./" + p.Rel + "\x00")
 	}
-	var out, stderr bytes.Buffer
+	run := "xargs -0 sha256sum; "
+	if len(ps) == 1 { // perhaps a large one, so follow it
+		run = "sha256sum " + quote("./"+ps[0].Rel) + " & " + reports(">&2")
+		names.Reset()
+	}
+	var out bytes.Buffer
+	stderr := reading{read: read}
 	var err error
 	for try, dropped := 0, 0; try < attempts; try++ {
 		out.Reset()
 		stderr.Reset()
 		cmd := adb.Command(ctx, s.adb, s.Serial, // A missing file makes sha256sum fail, but the other sums still count.
-			"cd "+quote(s.Dest)+" && { xargs -0 sha256sum; echo END; }")
+			"cd "+quote(s.Dest)+" && { "+run+"echo END; }")
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(names.String()), &out, &stderr
 		err = cmd.Run()
 		if ctx.Err() != nil {
@@ -327,7 +337,7 @@ func Folders(ctx context.Context, serial, dir string) ([]string, error) {
 
 // sendBatch sends one tar stream, retrying if the connection drops. It returns
 // the entries that were sent.
-func (s *Sender) sendBatch(ctx context.Context, batch []scan.Entry) ([]scan.Entry, error) {
+func (s *Sender) sendBatch(ctx context.Context, stream *event.Stream, batch []scan.Entry) ([]scan.Entry, error) {
 	var last error
 	for try, dropped := 0, 0; try < attempts; try++ {
 		if last != nil {
@@ -340,7 +350,7 @@ func (s *Sender) sendBatch(ctx context.Context, batch []scan.Entry) ([]scan.Entr
 				return nil, context.Cause(ctx)
 			}
 		}
-		ok, failed, err := s.tarOnce(ctx, batch)
+		ok, failed, err := s.tarOnce(ctx, stream, batch)
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
 		}
@@ -357,7 +367,6 @@ func (s *Sender) sendBatch(ctx context.Context, batch []scan.Entry) ([]scan.Entr
 			for _, f := range failed {
 				s.Rep.FileError(f.path, f.err)
 			}
-			s.Rep.FilesDone.Add(int64(len(ok)))
 			return ok, nil
 		}
 		last = err
@@ -385,7 +394,7 @@ type fileErr struct {
 	err  error
 }
 
-func (s *Sender) tarOnce(ctx context.Context, batch []scan.Entry) (ok []scan.Entry, failed []fileErr, err error) {
+func (s *Sender) tarOnce(ctx context.Context, stream *event.Stream, batch []scan.Entry) (ok []scan.Entry, failed []fileErr, err error) {
 	cmd := adb.Command(ctx, s.adb, s.Serial, untar(s.Dest))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -403,13 +412,14 @@ func (s *Sender) tarOnce(ctx context.Context, batch []scan.Entry) (ok []scan.Ent
 	}
 	// Wait would only do this at the end, and a program left behind by adb could hold it open.
 	defer context.AfterFunc(ctx, func() { stdout.Close() })()
-	got := newReceived(&s.Rep.BytesDone)
+	got := newReceived(s.Rep, stream)
 	followed := make(chan struct{})
 	go func() { got.follow(stdout); close(followed) }()
 
 	bw := bufio.NewWriterSize(paced{stdin, got}, 256<<10)
-	tw := tar.NewWriter(bw)
+	tw := tar.NewWriter(io.MultiWriter(got, bw))
 	buf := make([]byte, 1<<20)
+	var whole int64
 	werr := func() error {
 		for _, e := range batch {
 			ferr, serr := writeEntry(tw, e, buf, got)
@@ -421,6 +431,7 @@ func (s *Sender) tarOnce(ctx context.Context, batch []scan.Entry) (ok []scan.Ent
 				continue
 			}
 			ok = append(ok, e)
+			whole += e.Size
 		}
 		if err := tw.Close(); err != nil {
 			return err
@@ -433,13 +444,13 @@ func (s *Sender) tarOnce(ctx context.Context, batch []scan.Entry) (ok []scan.Ent
 	// Without a status the connection broke before tar was done.
 	msg := strings.TrimSpace(stderr.String())
 	if werr == nil && cerr == nil && got.status != "" {
-		got.finish(true)
+		got.settle(int64(len(ok)), whole)
 		if got.status != "0" {
 			return ok, failed, refused{msg}
 		}
 		return ok, failed, nil
 	}
-	got.finish(false)
+	got.settle(0, 0)
 	if msg == "" && werr == nil && cerr == nil {
 		return nil, nil, errGone
 	}
@@ -450,11 +461,13 @@ func (s *Sender) tarOnce(ctx context.Context, batch []scan.Entry) (ok []scan.Ent
 }
 
 // writeEntry separates problems with one file (ferr) from a broken stream (serr).
-func writeEntry(tw *tar.Writer, e scan.Entry, buf []byte, count interface{ Add(int64) int64 }) (ferr, serr error) {
+func writeEntry(tw *tar.Writer, e scan.Entry, buf []byte, got *received) (ferr, serr error) {
 	h := &tar.Header{Name: e.Rel, Mode: 0o644, ModTime: time.Unix(e.MTime, 0), Format: tar.FormatGNU, Typeflag: tar.TypeReg}
 	if e.Dir {
 		h.Name, h.Mode, h.Typeflag, h.ModTime = e.Rel+"/", 0o755, tar.TypeDir, time.Now().Truncate(time.Second)
-		return nil, tw.WriteHeader(h)
+		serr = tw.WriteHeader(h)
+		got.begin(e.Rel, 0)
+		return nil, serr
 	}
 	f, err := os.Open(e.Local)
 	if err != nil {
@@ -465,6 +478,7 @@ func writeEntry(tw *tar.Writer, e scan.Entry, buf []byte, count interface{ Add(i
 	if err := tw.WriteHeader(h); err != nil {
 		return nil, err
 	}
+	got.begin(e.Rel, e.Size)
 	for n := int64(0); n < e.Size; {
 		want := min(int64(len(buf)), e.Size-n)
 		m, rerr := io.ReadFull(f, buf[:want])
@@ -480,7 +494,6 @@ func writeEntry(tw *tar.Writer, e scan.Entry, buf []byte, count interface{ Add(i
 			return ferr, err
 		}
 		n += want
-		count.Add(want)
 	}
 	if ferr == nil {
 		if st, err := f.Stat(); err != nil || st.Size() != e.Size || st.ModTime().Unix() != e.MTime {
@@ -698,8 +711,10 @@ func (p *Puller) Get(ctx context.Context, paths []string) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			stream := p.Rep.Stream()
+			defer stream.Close()
 			for b := range batches {
-				if err := p.fetch(ctx, s, b.dir, b.files); err != nil {
+				if err := p.fetch(ctx, s, stream, b.dir, b.files); err != nil {
 					cancel(err)
 					return
 				}
@@ -728,7 +743,7 @@ feed:
 	return context.Cause(ctx)
 }
 
-func (p *Puller) fetch(ctx context.Context, s *Sender, dir string, files []local.File) error {
+func (p *Puller) fetch(ctx context.Context, s *Sender, stream *event.Stream, dir string, files []local.File) error {
 	want := map[string]local.File{}
 	for _, f := range files {
 		want[f.Path] = f
@@ -740,7 +755,7 @@ func (p *Puller) fetch(ctx context.Context, s *Sender, dir string, files []local
 				try, dropped = 0, dropped+1
 			}
 		}
-		last = p.tarOnce(ctx, s, dir, want)
+		last = p.tarOnce(ctx, s, stream, dir, want)
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
@@ -755,7 +770,7 @@ func (p *Puller) fetch(ctx context.Context, s *Sender, dir string, files []local
 }
 
 // tarOnce fetches the wanted files and removes from want the ones it kept.
-func (p *Puller) tarOnce(ctx context.Context, s *Sender, dir string, want map[string]local.File) error {
+func (p *Puller) tarOnce(ctx context.Context, s *Sender, stream *event.Stream, dir string, want map[string]local.File) error {
 	var names strings.Builder
 	for n := range want {
 		names.WriteString(" " + quote("./"+n))
@@ -796,7 +811,9 @@ func (p *Puller) tarOnce(ctx context.Context, s *Sender, dir string, want map[st
 			if err != nil {
 				return err
 			}
-			n, err := io.CopyBuffer(io.MultiWriter(t, counter{ctx, &p.Rep.BytesDone}), struct{ io.Reader }{tr}, buf)
+			file := event.NewFile(name, f.Size)
+			stream.Show(file)
+			n, err := io.CopyBuffer(io.MultiWriter(t, counter{ctx, p.Rep, file}), struct{ io.Reader }{tr}, buf)
 			if err != nil {
 				t.Discard()
 				p.Rep.BytesDone.Add(-n)
@@ -827,11 +844,13 @@ func (p *Puller) tarOnce(ctx context.Context, s *Sender, dir string, want map[st
 
 // counter counts what is written, and ends the writing when ctx does.
 type counter struct {
-	ctx context.Context
-	n   interface{ Add(int64) int64 }
+	ctx  context.Context
+	rep  *event.Reporter
+	file *event.File
 }
 
 func (c counter) Write(b []byte) (int, error) {
-	c.n.Add(int64(len(b)))
+	c.rep.BytesDone.Add(int64(len(b)))
+	c.file.Add(int64(len(b)))
 	return len(b), c.ctx.Err()
 }

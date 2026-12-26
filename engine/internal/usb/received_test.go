@@ -70,7 +70,7 @@ func send(t *testing.T, mode string, during func(took, shown int64)) (*event.Rep
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := s.tarOnce(ctx, []scan.Entry{{Local: big, Rel: "big", Size: size, MTime: st.ModTime().Unix()}})
+		_, _, err := s.tarOnce(ctx, rep.Stream(), []scan.Entry{{Local: big, Rel: "big", Size: size, MTime: st.ModTime().Unix()}})
 		done <- err
 	}()
 	for {
@@ -120,5 +120,43 @@ func TestCutOffCountsForNothing(t *testing.T) {
 func TestUntarQuotes(t *testing.T) {
 	if s := untar("/sdcard/it's"); !strings.Contains(s, quote("/sdcard/it's")) {
 		t.Fatal(s)
+	}
+}
+
+// Files count one by one as the phone gets them, not all at the end.
+func TestFilesCountAsTheyArrive(t *testing.T) {
+	rep := event.New(io.Discard, true)
+	stream := rep.Stream()
+	r := newReceived(rep, stream)
+	for _, name := range []string{"a", "b"} {
+		r.Write(make([]byte, 512))
+		r.begin(name, 1000)
+		r.Write(make([]byte, 1024))
+	}
+	r.begin("empty", 0)
+	say := func(at string) { r.closed = false; r.follow(strings.NewReader(at + "\n")) }
+	for _, c := range []struct {
+		at           string
+		files, bytes int64
+	}{{"AT 100", 0, 0}, {"AT 612", 0, 100}, {"AT 1600", 1, 1000}, {"AT 2148", 1, 1100}, {"AT 9999", 3, 2000}} {
+		say(c.at)
+		if f, b := rep.FilesDone.Load(), rep.BytesDone.Load(); f != c.files || b != c.bytes {
+			t.Errorf("%s: %d files, %d bytes", c.at, f, b)
+		}
+	}
+	r.settle(2, 1500)
+	if f, b := rep.FilesDone.Load(), rep.BytesDone.Load(); f != 2 || b != 1500 {
+		t.Errorf("settled at %d files, %d bytes", f, b)
+	}
+}
+
+func TestReportsAreNotErrors(t *testing.T) {
+	var last int64
+	r := reading{read: func(n int64) { last = n }}
+	for _, b := range []string{"AT 1", "2\nsha256sum: x: No such file\nNO\nAT 30\n", "half"} {
+		io.WriteString(&r, b)
+	}
+	if last != 30 || r.String() != "sha256sum: x: No such file\nhalf" {
+		t.Fatal(last, r.String())
 	}
 }

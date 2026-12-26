@@ -111,6 +111,7 @@ type pullFile struct {
 	err    error // from creating the temporary file
 	left   atomic.Int32
 	failed atomic.Bool
+	show   *event.File
 }
 
 type pullJob struct {
@@ -152,7 +153,7 @@ feed:
 			p.Rep.BytesSkipped.Add(f.Size)
 			continue
 		}
-		pf := &pullFile{File: f}
+		pf := &pullFile{File: f, show: event.NewFile(f.Path, f.Size)}
 		all = append(all, pf)
 		var parts []pullJob
 		if f.Size <= splitAbove {
@@ -183,13 +184,15 @@ feed:
 
 func (p *Puller) worker(ctx context.Context, jobs <-chan pullJob) error {
 	var redo []pullJob
+	stream := p.Rep.Stream()
+	defer stream.Close()
 	for try := 0; ; {
 		c, _, err := open(ctx, p.Phone.Host, p.Phone, "")
 		if err == nil {
 			p.Rep.SetNote("")
 			var n int
 			var finished bool
-			redo, n, finished, err = p.run(ctx, c, redo, jobs)
+			redo, n, finished, err = p.run(ctx, c, stream, redo, jobs)
 			c.close()
 			if finished {
 				return nil
@@ -215,7 +218,7 @@ func (p *Puller) worker(ctx context.Context, jobs <-chan pullJob) error {
 }
 
 // run asks for several pieces ahead, so small files do not each cost a round trip.
-func (p *Puller) run(ctx context.Context, c *conn, redo []pullJob, jobs <-chan pullJob) (left []pullJob, n int, finished bool, err error) {
+func (p *Puller) run(ctx context.Context, c *conn, stream *event.Stream, redo []pullJob, jobs <-chan pullJob) (left []pullJob, n int, finished bool, err error) {
 	defer context.AfterFunc(ctx, c.close)()
 	inflight := make(chan pullJob, 64)
 	var pending []pullJob // not asked for
@@ -272,6 +275,7 @@ func (p *Puller) run(ctx context.Context, c *conn, redo []pullJob, jobs <-chan p
 	var rerr error
 	for j := range inflight {
 		if rerr == nil {
+			stream.Show(j.f.show)
 			if rerr = p.receive(c, j, buf); rerr == nil {
 				n++
 				continue
@@ -313,26 +317,31 @@ func (p *Puller) receive(c *conn, j pullJob, buf []byte) error {
 				_, problem = f.temp.WriteAt(buf[:n], j.off+got)
 			}
 			got += int64(n)
-			p.Rep.BytesDone.Add(int64(n))
+			p.count(j.f, int64(n))
 		}
 		if err != nil && got < j.len {
-			p.Rep.BytesDone.Add(-got)
+			p.count(j.f, -got)
 			return err
 		}
 	}
 	sum := make([]byte, 32)
 	if _, err := io.ReadFull(c.r, sum); err != nil {
-		p.Rep.BytesDone.Add(-got)
+		p.count(j.f, -got)
 		return err
 	}
 	if problem == nil && string(sum) != string(h.Sum(nil)) {
 		problem = errors.New("could not be read on the phone, or changed while it was being sent")
 	}
 	if problem != nil {
-		p.Rep.BytesDone.Add(-got)
+		p.count(j.f, -got)
 	}
 	p.finish(j, problem)
 	return nil
+}
+
+func (p *Puller) count(f *pullFile, n int64) {
+	p.Rep.BytesDone.Add(n)
+	f.show.Add(n)
 }
 
 func (p *Puller) finish(j pullJob, err error) {
