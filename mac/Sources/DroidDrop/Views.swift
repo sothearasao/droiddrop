@@ -157,7 +157,10 @@ private struct IncomingBar: View {
             Badge(symbol: progress.job == "incoming" ? "arrow.down" : "arrow.up", tint: done && !progress.ok ? .orange : .brand)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).fontWeight(.medium).lineLimit(1)
-                if !done { Bar(fraction: progress.fraction ?? 0) }
+                if !done {
+                    Bar(fraction: progress.fraction ?? 0)
+                    if let files = progress.active, !files.isEmpty { Text(files.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
             }
             if done {
                 if progress.job == "incoming", let p = progress.paths, !p.isEmpty {
@@ -188,13 +191,15 @@ private struct SmallProgress: View {
     @EnvironmentObject private var model: Model
     let progress: Progress
 
+    private var verb: String { progress.phase == "verify" ? "Checking" : model.current?.fetch.isEmpty == false ? "Getting" : "Sending" }
+
     private var text: String {
         let p = progress
         if let note = p.note { return note }
         if p.filesFound == 0 { return "Looking through the files" }
-        if p.phase == "verify" { return "Checking \(Format.size(p.bytesChecked)) of \(Format.size(p.bytesToCheck))" }
+        if p.phase == "verify" { return "Checking \(Format.size(p.bytesChecked)) of \(Format.size(p.bytesToCheck)), \(Format.size(Int64(p.bytesPerSec)))/s" }
         let total = p.scanning ? "" : " of \(Format.size(p.bytesFound))" // not known until all are counted
-        return "\(model.current?.fetch.isEmpty == false ? "Getting" : "Sending") \(Format.size(p.bytesMoved))\(total), \(Format.size(Int64(p.bytesPerSec)))/s"
+        return "\(verb) \(Format.size(p.bytesMoved))\(total), \(Format.size(Int64(p.bytesPerSec)))/s"
     }
 
     var body: some View {
@@ -203,6 +208,7 @@ private struct SmallProgress: View {
                 Text(text)
                     .monospacedDigit().lineLimit(1)
                 Bar(fraction: progress.fraction ?? 0)
+                if progress.note == nil { NowMoving(progress: progress, verb: verb, small: true).padding(.top, 2) }
             }
             Button("Stop") { model.cancel() }
         }
@@ -413,6 +419,7 @@ private struct SendingPanel: View {
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Stats(items: stats)
+            if progress.note == nil { NowMoving(progress: progress, verb: progress.phase == "verify" ? "Checking" : fetching ? "Getting" : "Sending") }
             if progress.phase != "verify" { SpeedGraph(speeds: model.speeds) }
         }
         .padding(Space.large)
@@ -438,7 +445,10 @@ private struct SendingPanel: View {
     private var stats: [Stat] {
         let p = progress
         if p.phase == "verify" {
-            return [Stat("Files", p.filesChecked.formatted(), of: p.filesToCheck.formatted()),
+            let left = Double(p.bytesToCheck - p.bytesChecked), going = p.bytesPerSec >= 1000
+            return [Stat("Speed", going ? "\(Format.size(Int64(p.bytesPerSec)))/s" : "–"),
+                    Stat("Time left", going && left > 0 ? Format.time(left / p.bytesPerSec) : "–"),
+                    Stat("Files", p.filesChecked.formatted(), of: p.filesToCheck.formatted()),
                     Stat("Size", Format.size(p.bytesChecked), of: Format.size(p.bytesToCheck))]
         }
         let moving = p.bytesPerSec >= 1000 && p.note == nil
@@ -450,18 +460,47 @@ private struct SendingPanel: View {
     }
 }
 
+/// Which files are moving right now, and how far each one is.
+private struct NowMoving: View {
+    let progress: Progress
+    let verb: String
+    var small = false
+
+    var body: some View {
+        if let title = progress.atOnce(verb), let files = progress.active {
+            VStack(alignment: .leading, spacing: small ? 5 : Space.small) {
+                Text(title).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                ForEach(Array(files.enumerated()), id: \.offset) { _, f in
+                    VStack(spacing: small ? 2 : 4) {
+                        HStack(spacing: 12) {
+                            Text(f.name).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 0)
+                            Text("\(Format.size(f.done)) of \(Format.size(f.size))").monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+                        }
+                        .font(small ? .caption : .callout)
+                        Bar(fraction: f.size > 0 ? Double(f.done) / Double(f.size) : 1, height: small ? 3 : 4)
+                    }
+                    .help(f.path)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
 private struct Bar: View {
     let fraction: Double
+    var height: CGFloat = 10
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         GeometryReader { g in
             Capsule().fill(Color.primary.opacity(0.08))
                 .overlay(alignment: .leading) {
-                    Capsule().fill(Color.brand).frame(width: fraction > 0 ? max(g.size.width * fraction, 10) : 0)
+                    Capsule().fill(Color.brand).frame(width: fraction > 0 ? max(g.size.width * fraction, height) : 0)
                 }
         }
-        .frame(height: 10)
+        .frame(height: height)
         .animation(still ? nil : .linear(duration: 0.25), value: fraction)
         .accessibilityElement()
         .accessibilityLabel("Progress")

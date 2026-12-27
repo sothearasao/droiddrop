@@ -73,7 +73,13 @@ struct Badge: View {
 }
 
 enum Format {
-    static func size(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
+    private static let sizes: ByteCountFormatter = {
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        f.allowsNonnumericFormatting = false // no "Zero KB"
+        return f
+    }()
+    static func size(_ n: Int64) -> String { sizes.string(fromByteCount: n) }
     static func files(_ n: Int) -> String { n == 1 ? "1 file" : "\(n.formatted()) files" }
 
     static func time(_ seconds: Double) -> String {

@@ -238,12 +238,16 @@ function bars() {
   const reveal = ps => ps?.length ? el("button", { type: "button", textContent: "Show in folder", onclick: () => act("open", { path: ps[0], reveal: true }) }) : null;
   const moved = p => (p.bytesDone || 0) + (p.bytesSkipped || 0);
   const meter = p => { const verify = p.phase === "verify", total = verify ? p.bytesToCheck : p.scanning ? 0 : p.bytesFound; const m = el("progress", { max: total || 1 }); if (total) m.value = verify ? p.bytesChecked : moved(p); return m; };
+  // The files on the move right now, and how far each one is.
+  const now = (p, verb) => { const fs = p.active || []; if (!fs.length || p.note) return []; const n = Math.max(p.streams || 0, fs.length);
+    return [el("small", { className: "now", textContent: `${verb} ${files(fs.length)}` + (n > fs.length ? ` over ${n} connections` : n > 1 ? " at once" : "") }),
+      el("ul", { className: "now" }, ...fs.map(f => el("li", { title: f.path }, el("span", { textContent: f.path.split("/").pop() }), el("small", { textContent: `${size(f.done)} of ${size(f.size)}` }), el("progress", { max: f.size || 1, value: f.size ? f.done : 1 }))))]; };
   if (busyNote) { box.hidden = false; box.replaceChildren(el("div", {}, el("p", { textContent: busyNote }), el("progress"))); }
   else if (!q || !job || job.open && q.type === "done" && q.ok) box.hidden = true;
   else if (state.busy) {
     const verb = q.phase === "verify" ? "Checking" : job.kind === "send" ? "Sending" : "Getting";
-    const text = q.note || (!q.filesFound ? "Looking through the files" : q.phase === "verify" ? `Checking ${size(q.bytesChecked || 0)} of ${size(q.bytesToCheck || 0)}` : `${verb} ${size(moved(q))}${q.scanning ? "" : ` of ${size(q.bytesFound || 0)}`}, ${size(q.bytesPerSec || 0)}/s`) + (state.waiting ? `, ${state.waiting} more waiting` : "");
-    box.hidden = false; box.replaceChildren(el("div", {}, el("p", { textContent: text }), meter(q)), el("button", { type: "button", textContent: "Stop", onclick: () => act("stop") }));
+    const text = q.note || (!q.filesFound ? "Looking through the files" : q.phase === "verify" ? `Checking ${size(q.bytesChecked || 0)} of ${size(q.bytesToCheck || 0)}, ${size(q.bytesPerSec || 0)}/s` : `${verb} ${size(moved(q))}${q.scanning ? "" : ` of ${size(q.bytesFound || 0)}`}, ${size(q.bytesPerSec || 0)}/s`) + (state.waiting ? `, ${state.waiting} more waiting` : "");
+    box.hidden = false; box.replaceChildren(el("div", {}, el("p", { textContent: text }), meter(q), ...now(q, verb)), el("button", { type: "button", textContent: "Stop", onclick: () => act("stop") }));
   } else {
     const send = job.kind === "send", n = q.filesDone || 0;
     const text = q.message ? q.message[0].toUpperCase() + q.message.slice(1) : !q.ok ? `${files(q.filesFailed || 0)} not ${send ? "sent" : "saved"}. Try again to get the rest.` : !n && !q.filesRepaired ? "Everything was already there" + (q.filesChecked ? ", and every file matches" : "") : `${files(n)} ${send ? "sent" : "saved"}, ${size(q.bytesDone || 0)}` + (q.filesRepaired ? `. ${files(q.filesRepaired)} differed and ${q.filesRepaired === 1 ? "was" : "were"} repaired.` : q.filesChecked ? ". Every file matches." : "");
@@ -254,7 +258,7 @@ function bars() {
   const i = state.incoming, bar = $("#incoming"); bar.hidden = !i; if (!i) return;
   const into = i.job === "incoming", done = i.type === "done";
   const text = !done ? into ? `Receiving ${files(i.filesFound)} from ${i.from}` : `${i.from} is getting ${files(i.filesFound)}` : i.message || (!i.ok ? `${files(i.filesFailed)} did not make it` : `${files(i.filesDone + i.filesSkipped)} ${into ? `from ${i.from}, in Downloads${state.sep}DroidDrop` : `sent to ${i.from}`}`);
-  bar.replaceChildren(el("div", {}, el("p", { textContent: text }), done ? null : meter(i)), ...(done ? [into ? reveal(i.paths) : null, el("button", { type: "button", textContent: "Close", onclick: () => act("dismiss", { incoming: true }) })].filter(Boolean) : []));
+  bar.replaceChildren(el("div", {}, el("p", { textContent: text }), ...(done ? [] : [meter(i), ...now(i, into ? "Getting" : "Sending")])), ...(done ? [into ? reveal(i.paths) : null, el("button", { type: "button", textContent: "Close", onclick: () => act("dismiss", { incoming: true }) })].filter(Boolean) : []));
 }
 
 // ---- Pairing and settings

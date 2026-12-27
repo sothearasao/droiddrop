@@ -49,6 +49,9 @@ object UiState {
     var bytes by mutableStateOf(0L)
     var bytesPerSecond by mutableStateOf(0L)
     var lastFile by mutableStateOf("")
+    /** Names of the files arriving now, and over how many connections. */
+    var arriving by mutableStateOf(emptyList<String>())
+    var arrivingOver by mutableStateOf(0)
     val problems = mutableStateListOf<String>()
     val macs = mutableStateListOf<PairedMacs.PairedMac>()
     var links by mutableStateOf<List<Exchange.MacInfo>>(emptyList())
@@ -122,6 +125,7 @@ class ReceiverService : Service() {
     private val bytes = AtomicLong()
     private val files = AtomicLong()
     @Volatile private var lastFile = ""
+    private val arriving = java.util.concurrent.ConcurrentHashMap<Any, String>()
     @Volatile private var connections = 0
     private var shownBytes = 0L
     @Volatile private var lastBytes = -10_000L
@@ -145,6 +149,9 @@ class ReceiverService : Service() {
             UiState.bytes = now
             UiState.files = files.get()
             UiState.lastFile = lastFile
+            val paths = if (moving()) arriving.values.toList() else emptyList()
+            UiState.arrivingOver = paths.size
+            UiState.arriving = paths.distinct().map { it.substringAfterLast('/') }.sorted()
             UiState.connections = if (moving()) connections else 0
             UiState.code = receiver?.pairing?.current()
             UiState.links = exchange?.macs().orEmpty()
@@ -237,6 +244,9 @@ class ReceiverService : Service() {
             lastFile = file.name
             toScan.add(file.path)
         }
+        override fun onReceiving(connection: Any, path: String?) {
+            if (path == null) arriving.remove(connection) else arriving[connection] = path
+        }
         override fun onRefused(path: String, reason: String) {
             main.post {
                 UiState.problems.add(0, "$path: $reason")
@@ -276,6 +286,8 @@ class ReceiverService : Service() {
         UiState.addresses = emptyList()
         UiState.code = null
         UiState.connections = 0
+        UiState.arriving = emptyList()
+        UiState.arrivingOver = 0
         UiState.bytesPerSecond = 0
         super.onDestroy()
     }

@@ -16,12 +16,15 @@ On a Mac it can take the place of Android File Transfer, which Google no longer 
 - **Side by side:** your computer's folders and your phone's in one window. Drag files across, or
   onto a folder. On a Mac, also from the phone straight to Finder.
 - **Carries on:** unplug the phone and plug it back in, or send again later. Files that arrived are skipped.
+- **Shows what is going on:** which files are moving, how many at once, how far each one is, and the free space on
+  both sides. Over USB the progress is what the phone has really received.
 - **Checks:** can compare every file afterwards and send again any that differ.
 - **From the phone:** Share in any app, then **Send to computer**.
 
 ![Sending photos from the phone to a computer](docs/media/phone.gif)
 
-Both show the real apps with sample files, a simulated USB phone and an Android emulator.
+Both show the real apps with sample files, a simulated USB phone and an Android emulator. They were recorded
+with an earlier version, so some details look different now.
 
 | | USB | Wi-Fi |
 |---|---|---|
@@ -43,9 +46,9 @@ whose size and date look right. It is off by default because both sides have to 
 every file in full.
 
 **Status: early.** Tested on one real phone (OnePlus, Android 17) from a Mac: USB filled and verified a
-47 GB folder, and Wi-Fi sent, verified and fetched files with the phone's screen off. The side-by-side
-window, dragging, sending from the phone, and the Windows and Linux versions have so far been tested only
-with a stand-in for the phone and on an Android 14 emulator. Not yet tried on real
+47 GB folder, and Wi-Fi sent, verified and fetched files with the phone's screen off. The Mac window has sent
+large games to it. Dragging from the phone to the Mac, sending from the phone, and the Windows and Linux
+versions have so far been tested only with a stand-in for the phone and on an Android 14 emulator. Not yet tried on real
 phones: the hotspot modes, and sharing with an iPhone, including NFC. Reports are welcome.
 
 ## Install
@@ -150,6 +153,8 @@ The app contains a command line tool: `/Applications/DroidDrop.app/Contents/Help
 
 - **USB:** each stream is a `tar` archive written straight into the phone's own `tar`
   through `adb shell`. Small files are grouped; a file over 32 MB gets its own stream.
+  adb takes data faster than the cable carries it, so the phone reports how much its `tar` has read. That is the
+  progress you see, and each stream stays at most 32 MB ahead of it.
   Afterwards the sizes on the phone are checked, or the contents with Verify contents.
   On Windows it talks to the adb server directly, since a program's output may be changed there.
 - **The Windows and Linux window** is a page in a browser window of its own. The program serves it only on
@@ -164,7 +169,8 @@ such as `？`. Symbolic links are not sent; they are listed as failures.
 ## Build
 
     scripts/interop-test.sh        # end-to-end tests; no phone used
-    scripts/build-mac.sh 0.10.8     # Go and the Xcode Command Line Tools
+    scripts/mac-test.sh            # the Mac app reads progress from several programs at once
+    scripts/build-mac.sh 0.11.0     # Go and the Xcode Command Line Tools
     scripts/build-pc.sh            # Windows and Linux; needs only Go
     scripts/build-android.sh       # JDK 17 and the Android SDK
     node scripts/window-test.mjs   # the Windows and Linux window, in a real browser
