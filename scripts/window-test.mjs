@@ -29,7 +29,7 @@ async function main() {
 
   // The shell on Windows writes C:\x as /c/x.
   const sh = win ? join(process.env.ProgramFiles, "Git", "bin", "sh.exe") : "sh", sdSh = win ? sd.replace(/^(\w):/, (_, d) => "/" + d.toLowerCase()).replaceAll("\\", "/") : sd;
-  const phone = run(bin("fakephone"), ["-listen", "127.0.0.1:5137", "-sdcard", sdSh, "-sh", sh, ...(mac ? ["-path", join(root, "scripts/testdata/bin/phone")] : [])], { env: { ...process.env, FAKE_ALSO: "emulator-5554 offline model:sdk_test\n" } });
+  const phone = run(bin("fakephone"), ["-listen", "127.0.0.1:5137", "-sdcard", sdSh, "-sh", sh, ...(mac ? ["-path", join(root, "scripts/testdata/bin/phone")] : [])], { env: { ...process.env, FAKE_ALSO: "emulator-5554 offline model:sdk_test\nadb-X-y._adb-tls-connect._tcp device model:Twice\n" } });
   await until(() => phone.text.includes("ready"), "fake phone");
   const env = { ...process.env, DROIDDROP_ADB_DIRECT: "1", ANDROID_ADB_SERVER_PORT: "5137", DROIDDROP_ADB: bin("fakephone"), DROIDDROP_HOME: join(T, "settings"), ...(win ? {} : { HOME: join(T, "home") }) };
   if (!win) mkdirSync(join(T, "home", "Downloads"), { recursive: true });
@@ -97,7 +97,7 @@ async function main() {
   await click(await middle("#phones [aria-current]"), { button: "right" }); await shot("menu"); await click(await middle("#menu button")); await until(async () => /Fake Phone\s*Disconnected/.test(await listed()), "disconnecting");
   await wait(5000); check(/Fake Phone\s*Disconnected/.test(await listed()), "a disconnected phone came back"); check(await current() === "Fake Phone", "another phone was chosen after disconnecting");
   await until(() => ev(`/is disconnected/.test(document.querySelector("#there .empty").textContent)`), "saying so"); await shot("disconnected"); await press("#there .empty button.main");
-  await until(async () => await ev(`!document.querySelector("#there .list").hidden`) && (await names("there")).includes("DCIM"), "the files after connecting again"); await wait(1000); // it reads the folder again pass("disconnects a phone, and connects it again");
+  await until(async () => await ev(`!document.querySelector("#there .list").hidden`) && (await names("there")).includes("DCIM"), "the files after connecting again"); await wait(1000); pass("disconnects a phone, and connects it again");
 
   // ---- Buttons
   await twice(await at("there", "Pictures")); await at("there", "Family");
@@ -145,6 +145,7 @@ async function main() {
     await press("#pair"); await ev(`(() => { const f = document.querySelector("#pairing form"); f.host.value = "127.0.0.1:47484"; f.code.value = ${JSON.stringify(code)}; f.requestSubmit(); })()`);
     await until(async () => /connected/.test(await ev(`document.querySelector("#phones").textContent`)), "the link", 40);
     await until(async () => (await names("there")).join() === "Movies", "the Wi-Fi phone's files"); await shot("wifi"); pass("pairs over Wi-Fi and stays connected");
+    await until(async () => !(await listed()).includes("Twice"), "one entry for one phone"); await press("#phones .none button"); await until(async () => (await listed()).includes("Twice"), "showing it all the same"); pass("lists a phone once, though adb has it too");
     recv.stdin.write("send " + join(shared, "Movies", "clip.mp4") + "\n");
     const inbox = await ev(`fetch("/api/places", { method: "POST", headers: { "X-Token": sessionStorage.token }, body: "{}" }).then(r => r.json()).then(j => j.places.find(p => p.name === "Downloads").path)`);
     await until(() => same(join(shared, "Movies", "clip.mp4"), join(inbox, "DroidDrop", "clip.mp4")), "a file from the phone", 30); await until(async () => /1 file from/.test(await ev(`document.querySelector("#incoming").textContent`)), "the message about it"); await shot("incoming");

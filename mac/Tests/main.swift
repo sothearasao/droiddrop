@@ -66,3 +66,13 @@ check(Model.actions(for: left).contains(.connect) && !Model.actions(for: left).c
 for (id, wireless) in [("adb-3B66-x._adb-tls-connect._tcp", true), ("192.168.1.5:5555", true), ("3B66B700", false), ("emulator-5554", false)] {
     check(Phone(id: id, name: "", link: .usb, ready: true, note: "").isWireless == wireless, "\(id) is \(wireless ? "" : "not ")wireless")
 }
+
+// One phone, one entry.
+let app = Phone(id: "a", name: "Mine", link: .wifi, host: "10.0.0.9:47474", ready: true, note: "")
+let appOff = Phone(id: "a", name: "Mine", link: .wifi, host: "10.0.0.9:47474", ready: false, note: "")
+let tls = Phone(id: "adb-3B-x._adb-tls-connect._tcp", name: "PYF", link: .usb, ready: true, note: "")
+let byAddress = Phone(id: "10.0.0.9:5555", name: "PYF", link: .usb, ready: true, note: "")
+let elsewhere = Phone(id: "10.0.0.7:5555", name: "Other", link: .usb, ready: true, note: "")
+check(Model.doubles(in: [app, tls]) == [tls.id] && Model.doubles(in: [app, byAddress]) == [byAddress.id], "wireless debugging of the same phone is a double")
+check(Model.doubles(in: [app, elsewhere]).isEmpty && Model.doubles(in: [appOff, tls]).isEmpty && Model.doubles(in: [tls]).isEmpty, "another phone, or the only way to one, is not")
+check(Model.doubles(in: [app, tls, elsewhere]).isEmpty && Model.doubles(in: [app, cable]).isEmpty, "nor when it is not clear, nor a phone on a cable")
