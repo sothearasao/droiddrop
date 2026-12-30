@@ -373,6 +373,9 @@ func (a *app) refresh() {
 		if d.State == "device" && strings.HasPrefix(d.Serial, "emulator-") {
 			note = "Emulator on this computer"
 		}
+		if d.State == "device" && adb.Wireless(d.Serial) {
+			note = "Wireless debugging"
+		}
 		phones = append(phones, Phone{ID: d.Serial, Name: d.Model, Link: "usb", Paired: true, Ready: d.State == "device", Note: note})
 	}
 	for _, d := range r.Wifi {
@@ -382,6 +385,8 @@ func (a *app) refresh() {
 		}
 		phones = append(phones, Phone{ID: d.ID, Name: d.Name, Link: "wifi", Host: d.Host, Paired: d.Paired, Ready: d.Paired && d.Online, Note: note})
 	}
+	// The same phone may be here twice, and its own app is the better way.
+	slices.SortStableFunc(phones, func(a, b Phone) int { return wireless(a) - wireless(b) })
 	_, missing := adb.Find()
 	a.change(func(s *state) {
 		s.Phones, s.USB, s.Loaded = phones, r.USBError, true
@@ -389,6 +394,13 @@ func (a *app) refresh() {
 		a.describe()
 		a.keepLinks()
 	})
+}
+
+func wireless(p Phone) int {
+	if p.Link == "usb" && adb.Wireless(p.ID) {
+		return 1
+	}
+	return 0
 }
 
 // connect lets DroidDrop use a phone, or leave it alone. A phone on USB stays connected for other programs.

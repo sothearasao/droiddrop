@@ -62,3 +62,7 @@ moving.over = nil
 check(moving.atOnce("Sending") == "Sending 1 file over 6 connections", "says nothing about the cable otherwise")
 let left = Phone(id: "wifi", name: "Mine", link: .wifi, ready: false, note: Phone.disconnected)
 check(Model.actions(for: left).contains(.connect) && !Model.actions(for: left).contains(.disconnect), "a disconnected phone can be connected")
+
+for (id, wireless) in [("adb-3B66-x._adb-tls-connect._tcp", true), ("192.168.1.5:5555", true), ("3B66B700", false), ("emulator-5554", false)] {
+    check(Phone(id: id, name: "", link: .usb, ready: true, note: "").isWireless == wireless, "\(id) is \(wireless ? "" : "not ")wireless")
+}

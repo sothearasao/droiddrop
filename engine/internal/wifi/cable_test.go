@@ -99,7 +99,7 @@ func startCable(t *testing.T, phone string) *path {
 			io.ReadFull(c, b)
 			switch q := string(b); {
 			case q == "host:devices":
-				list := "emulator-5554\tdevice\n"
+				list := "emulator-5554\tdevice\n192.168.1.5:5555\tdevice\nadb-X-y._adb-tls-connect._tcp\tdevice\n"
 				if p.isUp() {
 					list += "PHONE1\tdevice\n"
 				}

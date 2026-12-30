@@ -16,6 +16,9 @@ struct Phone: Identifiable, Equatable, Hashable {
     static let disconnected = "Disconnected"
     /// Android running in a window on this Mac.
     var isEmulator: Bool { id.hasPrefix("emulator-") }
+    /// adb reaches it over the network, not a cable.
+    var isWireless: Bool { link == .usb && (id.contains(":") || id.contains("._adb")) }
+    var onCable: Bool { link == .usb && !isWireless }
     /// A paired phone on Wi-Fi is forgotten instead.
     var canHide: Bool { link == .usb || !paired }
 }
@@ -123,6 +126,10 @@ enum Engine {
         }.value
     }
 
+    private static func usbNote(_ serial: String) -> String {
+        Phone(id: serial, name: "", link: .usb, ready: true, note: "").isWireless ? "Wireless debugging" : "USB"
+    }
+
     static func phones() async throws -> (phones: [Phone], usbProblem: String?) {
         struct Reply: Decodable {
             struct USB: Decodable { let serial, model, state: String }
@@ -134,13 +141,14 @@ enum Engine {
         let r = try JSONDecoder().decode(Reply.self, from: await run(["devices", "--json", "--quick"]))
         let usb = r.usb.map { d in
             Phone(id: d.serial, name: d.model, link: .usb, ready: d.state == "device",
-                  note: d.state == "device" ? (d.serial.hasPrefix("emulator-") ? "Emulator on this Mac" : "USB") : d.state == "unauthorized" ? "Allow USB debugging on the phone" : "USB, \(d.state)")
+                  note: d.state == "device" ? (d.serial.hasPrefix("emulator-") ? "Emulator on this Mac" : usbNote(d.serial)) : d.state == "unauthorized" ? "Allow USB debugging on the phone" : "USB, \(d.state)")
         }
         let wifi = r.wifi.map { d in
             Phone(id: d.id, name: d.name, link: .wifi, host: d.host, paired: d.paired, ready: d.paired && d.online,
                   note: d.paired ? "Wi-Fi" : "Wi-Fi, not paired")
         }
-        return (usb + wifi, r.usbError)
+        // The same phone may be here twice, and its own app is the better way.
+        return (usb.filter { !$0.isWireless } + wifi + usb.filter(\.isWireless), r.usbError)
     }
 
     /// Lists the folders inside a folder of the phone's shared storage. "" is the top.

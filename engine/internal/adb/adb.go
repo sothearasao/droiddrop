@@ -295,6 +295,12 @@ func Plugged(ctx context.Context) (serials []string) {
 	return serials
 }
 
+// Wireless reports whether adb reaches this phone over the network, not a cable.
+// Its serial number is then an address, or a name like adb-X._adb-tls-connect._tcp.
+func Wireless(serial string) bool {
+	return strings.Contains(serial, ":") || strings.Contains(serial, "._adb")
+}
+
 // Dial connects to a port on the phone through the cable.
 func Dial(ctx context.Context, serial string, port int) (net.Conn, error) {
 	conn, err := connect(ctx)

@@ -244,7 +244,7 @@ function show() {
   if (key !== lastPhones) {
     lastPhones = key;
     $("#phones").replaceChildren(...(state.phones.length ? state.phones.map(p => {
-      const li = el("li", { className: p.ready ? "" : "away", oncontextmenu: e => menu(e, p) }, el("button", { type: "button", className: "pick", onclick: () => { if (state.busy) return; choose(p.id); show(); } }, icon(p.link === "usb" ? CABLE : WIFI), el("span", {}, el("b", { textContent: p.name }), el("small", { textContent: p.note }))),
+      const li = el("li", { className: p.ready ? "" : "away", oncontextmenu: e => menu(e, p) }, el("button", { type: "button", className: "pick", onclick: () => { if (state.busy) return; choose(p.id); show(); } }, icon(p.link === "usb" && !/:|\._adb/.test(p.id) ? CABLE : WIFI), el("span", {}, el("b", { textContent: p.name }), el("small", { textContent: p.note }))),
         p.paired ? null : el("button", { type: "button", className: "small", textContent: "Pair", onclick: () => pairing(p) }));
       if (p.id === phoneId) li.setAttribute("aria-current", "true"); return li;
     }) : [el("li", { className: "none", textContent: state.loaded ? "No phones yet" : "Looking for phones" })]), ...(away ? [el("li", { className: "none" }, el("button", { type: "button", className: "small", textContent: `Show ${away} hidden`, onclick: () => hide([]) }))] : []));
