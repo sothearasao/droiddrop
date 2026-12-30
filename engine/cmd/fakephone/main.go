@@ -53,7 +53,7 @@ func serve(c net.Conn, sh, sd string) {
 		answer := func(s string) { fmt.Fprintf(c, "OKAY%04x%s", len(s), s) }
 		switch {
 		case q == "host:devices-l":
-			answer("FAKE123 device usb:1 product:x model:Fake_Phone device:x transport_id:1\n")
+			answer(os.Getenv("FAKE_ALSO") + "FAKE123 device usb:1 product:x model:Fake_Phone device:x transport_id:1\n")
 			return
 		case strings.HasSuffix(q, ":get-state"):
 			answer("device")

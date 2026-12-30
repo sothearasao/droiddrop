@@ -369,6 +369,9 @@ func (a *app) refresh() {
 		if note == "" {
 			note = "USB, " + d.State
 		}
+		if d.State == "device" && strings.HasPrefix(d.Serial, "emulator-") {
+			note = "Emulator on this computer"
+		}
 		phones = append(phones, Phone{ID: d.Serial, Name: d.Model, Link: "usb", Paired: true, Ready: d.State == "device", Note: note})
 	}
 	for _, d := range r.Wifi {

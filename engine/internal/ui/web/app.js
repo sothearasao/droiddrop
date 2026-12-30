@@ -22,7 +22,7 @@ async function listen() {
     if (done) throw new Error("DroidDrop was closed. Open it again.");
     const lines = (rest + value).split("\n"); rest = lines.pop();
     const last = lines.filter(Boolean).pop();
-    if (last) { state = JSON.parse(last); show(); }
+    if (last) { state = JSON.parse(last); found = state.phones; show(); }
   }
 }
 
@@ -202,22 +202,50 @@ function advice(p) {
     ...(state.phones.length || !state.loaded ? [] : [el("span", { textContent: "Plug in a phone with USB debugging on, or pair one over Wi-Fi." }), el("button", { type: "button", textContent: "Pair over Wi-Fi", onclick: () => pairing() })])];
   if (!p.paired) return [el("b", { textContent: "Pair with " + p.name }), el("span", { textContent: "You only do this once." }), el("button", { type: "button", className: "main", textContent: "Pair", onclick: () => pairing(p) })];
   const why = p.link === "usb" ? p.note + "." : { paused: "Your phone paused DroidDrop to save battery. Open it on the phone, and follow the steps there to stop this.", off: "Open DroidDrop on the phone and turn on receiving.", unpaired: "This computer was removed on the phone. Forget the phone here, then pair again." }[p.state] || "Put the phone on the same Wi-Fi as this computer, and turn on receiving in DroidDrop.";
-  return [el("b", { textContent: p.name + " is not connected" }), el("span", { textContent: why }), p.link === "wifi" ? el("button", { type: "button", textContent: "Forget this phone", onclick: () => act("forget", { id: p.id }) }) : null].filter(Boolean);
+  return [el("b", { textContent: p.name + " is not connected" }), el("span", { textContent: why }), p.link === "wifi" ? el("button", { type: "button", textContent: "Forget this phone", onclick: () => forget(p) }) : null].filter(Boolean);
+}
+
+/** Every phone that was found, with the hidden ones; the one somebody clicked; and those they hid. */
+let found = [], chosen = null, hidden = new Set(JSON.parse(localStorage.hidden || "[]"));
+const emulator = p => p.id.startsWith("emulator-"), canHide = p => p.link === "usb" || !p.paired; // others are forgotten instead
+const hide = ids => { hidden = new Set(ids); localStorage.hidden = JSON.stringify(ids); show(); };
+const choose = id => { chosen = phoneId = localStorage.phone = id; };
+/** Which phone to use. One that somebody chose stays, ready or not, so files never go to another by surprise. */
+function pick(list) {
+  const now = list.find(p => p.id === phoneId), real = list.filter(p => !emulator(p));
+  return (list.find(p => p.id === chosen) || (now?.ready ? now : real.find(p => p.ready) || now || real[0] || list[0]))?.id;
+}
+/** Asks first, since the phone has to be paired again afterwards. */
+function forget(p) {
+  const d = $("#forget"); $("h1", d).textContent = `Forget ${p.name}?`; d.showModal(); $(".cancel", d).focus();
+  $(".cancel", d).onclick = () => d.close();
+  $("form", d).onsubmit = () => { if (chosen === p.id) chosen = null; act("forget", { id: p.id }); };
+}
+/** What a right-click on a phone offers. */
+function menu(e, p) {
+  e.preventDefault(); if (state.busy) return;
+  const m = $("#menu"), r = e.currentTarget.getBoundingClientRect(), keys = !e.clientX && !e.clientY;
+  const b = el("button", { type: "button", textContent: canHide(p) ? emulator(p) ? "Hide this emulator" : "Hide this phone" : "Forget this phone…", onclick: () => {
+    m.hidePopover(); if (!canHide(p)) return forget(p);
+    if (chosen === p.id) chosen = null; hide([...hidden, p.id]);
+  } });
+  m.replaceChildren(b); m.style.left = (keys ? r.x + 12 : e.clientX) + "px"; m.style.top = (keys ? r.bottom : e.clientY) + "px"; m.showPopover(); b.focus();
 }
 
 let lastPhones = "", lastKey = "", paired = "";
 function show() {
+  const away = found.filter(p => canHide(p) && hidden.has(p.id)).length; state.phones = found.filter(p => !canHide(p) || !hidden.has(p.id));
   const fresh = paired && state.phones.find(p => p.id === paired);
-  if (fresh) { paired = ""; phoneId = localStorage.phone = fresh.id; }
-  if (!phone() || !phone().ready && !state.busy) { const p = state.phones.find(p => p.ready); if (p) phoneId = p.id; }
-  const key = JSON.stringify([state.phones, phoneId, state.loaded]);
+  if (fresh) { paired = ""; choose(fresh.id); }
+  if (!state.busy || !phone()) phoneId = pick(state.phones);
+  const key = JSON.stringify([state.phones, phoneId, state.loaded, away]);
   if (key !== lastPhones) {
     lastPhones = key;
     $("#phones").replaceChildren(...(state.phones.length ? state.phones.map(p => {
-      const li = el("li", { className: p.ready ? "" : "away" }, el("button", { type: "button", className: "pick", onclick: () => { if (state.busy) return; phoneId = localStorage.phone = p.id; show(); } }, icon(p.link === "usb" ? CABLE : WIFI), el("span", {}, el("b", { textContent: p.name }), el("small", { textContent: p.note }))),
+      const li = el("li", { className: p.ready ? "" : "away", oncontextmenu: e => menu(e, p) }, el("button", { type: "button", className: "pick", onclick: () => { if (state.busy) return; choose(p.id); show(); } }, icon(p.link === "usb" ? CABLE : WIFI), el("span", {}, el("b", { textContent: p.name }), el("small", { textContent: p.note }))),
         p.paired ? null : el("button", { type: "button", className: "small", textContent: "Pair", onclick: () => pairing(p) }));
       if (p.id === phoneId) li.setAttribute("aria-current", "true"); return li;
-    }) : [el("li", { className: "none", textContent: state.loaded ? "No phones yet" : "Looking for phones" })]));
+    }) : [el("li", { className: "none", textContent: state.loaded ? "No phones yet" : "Looking for phones" })]), ...(away ? [el("li", { className: "none" }, el("button", { type: "button", className: "small", textContent: `Show ${away} hidden`, onclick: () => hide([]) }))] : []));
     $(".title", there.root).textContent = phone()?.name || "Phone";
   }
   $("#usb").hidden = !state.usb; $("#usb p").textContent = state.getAdb ? "To use USB, DroidDrop needs adb, a small tool from Google. Setting up downloads it from google.com under Google's terms." : state.usb;

@@ -170,7 +170,7 @@ such as `？`. Symbolic links are not sent; they are listed as failures.
 
     scripts/interop-test.sh        # end-to-end tests; no phone used
     scripts/mac-test.sh            # the Mac app reads progress from several programs at once
-    scripts/build-mac.sh 0.11.0     # Go and the Xcode Command Line Tools
+    scripts/build-mac.sh 0.11.1     # Go and the Xcode Command Line Tools
     scripts/build-pc.sh            # Windows and Linux; needs only Go
     scripts/build-android.sh       # JDK 17 and the Android SDK
     node scripts/window-test.mjs   # the Windows and Linux window, in a real browser

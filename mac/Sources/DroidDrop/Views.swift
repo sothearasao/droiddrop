@@ -54,6 +54,15 @@ struct ContentView: View {
         .alert("DroidDrop", isPresented: .init(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
             Button("OK") {}
         } message: { Text(model.alert ?? "") }
+        .background {
+            // On a view of its own, since one view shows only one alert.
+            Color.clear.alert("Forget \(model.forgetting?.name ?? "this phone")?",
+                              isPresented: .init(get: { model.forgetting != nil }, set: { if !$0 { model.forgetting = nil } }),
+                              presenting: model.forgetting) { p in
+                Button("Forget", role: .destructive) { model.forget(p) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("To use it over Wi-Fi again, you have to pair it again. Files on the phone and on this Mac stay.") }
+        }
     }
 
     @ViewBuilder private var page: some View {
@@ -86,10 +95,13 @@ private struct Sidebar: View {
             if model.phones.isEmpty {
                 Text(model.loaded ? "No phones yet" : "Looking for phones").foregroundStyle(.secondary).padding(8)
             }
+            if model.hiddenCount > 0 {
+                Button("Show \(model.hiddenCount) Hidden") { model.showHidden() }
+                    .buttonStyle(.link).font(.caption).padding(.horizontal, 8).padding(.top, 4)
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .disabled(model.sending)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: Space.small) {
                 if let problem = model.usbProblem {
@@ -116,9 +128,13 @@ private struct PhoneRow: View {
 
     private var selected: Bool { model.selection == phone.id }
 
+    private func item(_ a: Model.Action) -> some View {
+        Button(a.rawValue) { model.perform(a, phone) }.disabled(!model.can(a, phone))
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            Button { model.selection = phone.id } label: {
+            Button { model.choose(phone) } label: {
                 HStack(spacing: 10) {
                     Badge(symbol: phone.link == .usb ? "cable.connector" : "wifi", tint: phone.ready ? .brand : .secondary)
                     VStack(alignment: .leading, spacing: 1) {
@@ -130,17 +146,23 @@ private struct PhoneRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(model.sending)
             .accessibilityAddTraits(selected ? .isSelected : [])
             if !phone.paired {
-                Button("Pair") { model.pairHost = phone.host; model.showPairing = true }.controlSize(.small)
+                Button("Pair") { model.pairHost = phone.host; model.showPairing = true }.controlSize(.small).disabled(model.sending)
             }
         }
         .padding(8)
+        .contentShape(Rectangle())
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
             .fill(selected ? Color.brand.opacity(0.18) : Color.primary.opacity(hover.on ? 0.06 : 0)))
         .onHover { hover.on = $0 }
         .contextMenu {
-            if phone.link == .wifi && phone.paired { Button("Forget This Phone") { model.forget(phone) } }
+            // Never empty, or a right-click does nothing.
+            let all = Model.actions(for: phone)
+            ForEach(all.dropLast(), id: \.self) { item($0) }
+            Divider()
+            item(all[all.count - 1])
         }
     }
 }
@@ -236,6 +258,8 @@ private struct StartPanel: View {
             .fixedSize(horizontal: false, vertical: true)
             if let p = model.phone, !p.paired {
                 Button("Pair This Phone") { model.pairHost = p.host; model.showPairing = true }.buttonStyle(MainButton())
+            } else if let p = model.phone, p.note.hasPrefix("Pair") {
+                Button("Forget This Phone") { model.forgetting = p }.buttonStyle(MainButton())
             } else {
                 Button("Choose Files") { model.choose() }.buttonStyle(MainButton()).disabled(!ready)
             }
