@@ -74,3 +74,8 @@ A refused request answers `{"ok":false,"error":"..."}`.
 Since version 5 the phone answers every piece of 1 MB or more at once, and holds back other answers for a
 second at most. Older apps answer only when nothing more is coming in, so with those the computer stops
 sending every few seconds until everything sent has an answer.
+
+## Through a cable
+When the phone is plugged in, the computer may also open sessions through adb, which connects to the same TCP
+port on the phone (`tcp:47474`). Nothing else differs: TLS, the pinned certificate and the token are the same. adb
+buffers without limit, so on these the computer sends at most 32 MB ahead of the phone's answers.

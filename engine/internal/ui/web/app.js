@@ -268,7 +268,7 @@ function bars() {
   const meter = p => { const verify = p.phase === "verify", total = verify ? p.bytesToCheck : p.scanning ? 0 : p.bytesFound; const m = el("progress", { max: total || 1 }); if (total) m.value = verify ? p.bytesChecked : moved(p); return m; };
   // The files on the move right now, and how far each one is.
   const now = (p, verb) => { const fs = p.active || []; if (!fs.length || p.note) return []; const n = Math.max(p.streams || 0, fs.length);
-    return [el("small", { className: "now", textContent: `${verb} ${files(fs.length)}` + (n > fs.length ? ` over ${n} connections` : n > 1 ? " at once" : "") }),
+    return [el("small", { className: "now", textContent: `${verb} ${files(fs.length)}` + (n > fs.length ? ` over ${n} connections` : n > 1 ? " at once" : "") + ({ both: ", using Wi-Fi and USB", usb: ", using USB" }[p.over] || "") }),
       el("ul", { className: "now" }, ...fs.map(f => el("li", { title: f.path }, el("span", { textContent: f.path.split("/").pop() }), el("small", { textContent: `${size(f.done)} of ${size(f.size)}` }), el("progress", { max: f.size || 1, value: f.size ? f.done : 1 }))))]; };
   if (busyNote) { box.hidden = false; box.replaceChildren(el("div", {}, el("p", { textContent: busyNote }), el("progress"))); }
   else if (!q || !job || job.open && q.type === "done" && q.ok) box.hidden = true;

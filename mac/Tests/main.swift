@@ -55,3 +55,8 @@ await MainActor.run {
     m.sending = true
     check(Model.actions(for: on).allSatisfy { !m.can($0, on) }, "nothing changes during a transfer")
 }
+
+var moving = Progress.decode("{\"type\":\"progress\",\"filesFound\":1,\"bytesFound\":9,\"filesDone\":0,\"filesSkipped\":0,\"filesFailed\":0,\"bytesDone\":1,\"bytesSkipped\":0,\"bytesPerSec\":1,\"scanning\":false,\"ok\":false,\"phase\":\"send\",\"filesChecked\":0,\"filesToCheck\":0,\"bytesChecked\":0,\"bytesToCheck\":0,\"filesRepaired\":0,\"active\":[{\"path\":\"a\",\"size\":9,\"done\":1}],\"streams\":6,\"over\":\"both\"}")!
+check(moving.atOnce("Sending") == "Sending 1 file over 6 connections, using Wi-Fi and USB", "says that the cable is used too")
+moving.over = nil
+check(moving.atOnce("Sending") == "Sending 1 file over 6 connections", "says nothing about the cable otherwise")

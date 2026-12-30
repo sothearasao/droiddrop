@@ -126,7 +126,11 @@ file goes over the air twice. Two ways around that, both without USB debugging:
 - **USB tethering:** plug in the cable and turn on USB tethering, on phones whose
   tethering macOS supports.
 
-You can switch in the middle of a transfer. The computer's internet then uses the phone's
+**Wi-Fi and the cable together:** when you send over Wi-Fi to a paired phone and plug it in with USB debugging on,
+DroidDrop notices and uses both. Large files carry on where they are. If you unplug the phone, or Wi-Fi drops,
+the other one carries on. This works for sending from the computer, and so far it has been tested only with a stand-in for the phone.
+
+You can switch networks in the middle of a transfer. The computer's internet then uses the phone's
 mobile data. Keep the Android app on screen while receiving; phones slow Wi-Fi down
 when the screen is off.
 
@@ -162,6 +166,9 @@ The app contains a command line tool: `/Applications/DroidDrop.app/Contents/Help
 - **Wi-Fi:** TLS 1.3 connections to the app. Small files are sent back to back without
   waiting for replies, and files over 64 MB are split into 16 MB chunks across the
   connections. Data that shrinks is compressed on the way. Every piece has a SHA-256 checksum. See [docs/protocol.md](docs/protocol.md).
+- **Wi-Fi and the cable:** adb can connect to a port on the phone, so the cable adds two more connections to the
+  same app, with the same check that it is the paired phone. All connections take pieces from one queue, and one that is
+  lost gives back what the phone had not confirmed. `--wifi-only` turns this off.
 
 Android does not allow `" * : < > ? \ |` in file names, so these become their wide forms,
 such as `？`. Symbolic links are not sent; they are listed as failures.
@@ -170,7 +177,7 @@ such as `？`. Symbolic links are not sent; they are listed as failures.
 
     scripts/interop-test.sh        # end-to-end tests; no phone used
     scripts/mac-test.sh            # the Mac app reads progress from several programs at once
-    scripts/build-mac.sh 0.11.1     # Go and the Xcode Command Line Tools
+    scripts/build-mac.sh 0.12.0     # Go and the Xcode Command Line Tools
     scripts/build-pc.sh            # Windows and Linux; needs only Go
     scripts/build-android.sh       # JDK 17 and the Android SDK
     node scripts/window-test.mjs   # the Windows and Linux window, in a real browser

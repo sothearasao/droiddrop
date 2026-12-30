@@ -44,6 +44,8 @@ struct Progress: Decodable, Equatable {
     var filesRepaired = 0
     var active: [Active]?
     var streams: Int?
+    /// "both" when Wi-Fi and the cable are used together, or "usb" when Wi-Fi is gone.
+    var over: String?
 
     /// A file on the move right now.
     struct Active: Decodable, Equatable {
@@ -61,8 +63,9 @@ extension Progress {
     func atOnce(_ verb: String) -> String? {
         guard let files = active?.count, files > 0 else { return nil }
         let n = max(streams ?? 0, files), what = files == 1 ? "1 file" : "\(files) files"
-        if n > files { return "\(verb) \(what) over \(n) connections" }
-        return "\(verb) \(what)" + (n > 1 ? " at once" : "")
+        let way = over == "both" ? ", using Wi-Fi and USB" : over == "usb" ? ", using USB" : ""
+        if n > files { return "\(verb) \(what) over \(n) connections" + way }
+        return "\(verb) \(what)" + (n > 1 ? " at once" : "") + way
     }
 
     /// How far along the current step is, or nil while files are still being counted.

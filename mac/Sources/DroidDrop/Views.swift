@@ -437,8 +437,8 @@ private struct SendingPanel: View {
             Bar(fraction: progress.fraction ?? 0)
             if let note = progress.note {
                 Label(note, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            } else if model.suggestFaster {
-                Label("Wi-Fi is slowing this down. A USB cable is faster. So is joining the phone’s own hotspot: the transfer carries on after you switch.",
+            } else if model.suggestFaster, progress.over == nil {
+                Label("Wi-Fi is slow here. Plug in the phone with USB debugging on, and DroidDrop uses the cable too. The phone’s own hotspot may also be faster: the transfer carries on after you switch.",
                       systemImage: "bolt.fill")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

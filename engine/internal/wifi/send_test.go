@@ -12,6 +12,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -30,6 +31,8 @@ import (
 type slowPhone struct {
 	Paired
 	sessions, bytes atomic.Int64
+	mu              sync.Mutex
+	got             map[string]int64 // what arrived whole, by path and offset
 }
 
 func startSlowPhone(t *testing.T, perSecond int) *slowPhone {
@@ -47,7 +50,7 @@ func startSlowPhone(t *testing.T, perSecond int) *slowPhone {
 	}
 	t.Cleanup(func() { l.Close() })
 	id := sha256.Sum256(cert)
-	p := &slowPhone{Paired: Paired{ID: hex.EncodeToString(id[:]), Name: "Slow", Host: l.Addr().String(), Token: "t"}}
+	p := &slowPhone{Paired: Paired{ID: hex.EncodeToString(id[:]), Name: "Slow", Host: l.Addr().String(), Token: "t"}, got: map[string]int64{}}
 	go func() {
 		for {
 			c, err := l.Accept()
@@ -91,6 +94,8 @@ func (p *slowPhone) serve(c net.Conn, perSecond int) {
 		var m struct {
 			Type   string
 			Length int64
+			Path   string
+			Offset int64
 			Files  []any
 		}
 		json.Unmarshal(b, &m)
@@ -117,6 +122,9 @@ func (p *slowPhone) serve(c net.Conn, perSecond int) {
 				p.bytes.Add(int64(k))
 				time.Sleep(time.Duration(k) * time.Second / time.Duration(perSecond))
 			}
+			p.mu.Lock()
+			p.got[fmt.Sprint(m.Path, " ", m.Offset)] = m.Length
+			p.mu.Unlock()
 			answer(map[string]any{"ok": true})
 		}
 	}
