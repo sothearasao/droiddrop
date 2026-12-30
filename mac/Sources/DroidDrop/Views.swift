@@ -136,7 +136,7 @@ private struct PhoneRow: View {
         HStack(spacing: 0) {
             Button { model.choose(phone) } label: {
                 HStack(spacing: 10) {
-                    Badge(symbol: phone.onCable ? "cable.connector" : "wifi", tint: phone.ready ? .brand : .secondary)
+                    Badge(symbol: phone.link == .usb ? "cable.connector" : "wifi", tint: phone.ready ? .brand : .secondary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(phone.name).fontWeight(.medium).lineLimit(1)
                         Text(phone.note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -275,7 +275,7 @@ private struct StartPanel: View {
 
     private var icon: String {
         guard let p = model.phone else { return "iphone.slash" }
-        return p.ready ? "square.and.arrow.down.on.square" : p.onCable ? "cable.connector" : "wifi.exclamationmark"
+        return p.ready ? "square.and.arrow.down.on.square" : p.link == .usb ? "cable.connector" : "wifi.exclamationmark"
     }
 
     private var title: String { model.phone?.headline ?? "Choose a phone" }

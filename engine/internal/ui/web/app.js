@@ -210,16 +210,6 @@ function advice(p) {
 let found = [], chosen = null, hidden = new Set(JSON.parse(localStorage.hidden || "[]"));
 const emulator = p => p.id.startsWith("emulator-"), canHide = p => p.link === "usb" || !p.paired; // others are forgotten instead
 const hide = ids => { hidden = new Set(ids); localStorage.hidden = JSON.stringify(ids); show(); };
-/** Wireless debugging of a phone that is here already, through its own app; and those somebody wants to see all the same. */
-const kept = k => new Set(JSON.parse(localStorage[k] || "[]")), keep = (k, s) => localStorage[k] = JSON.stringify([...s]);
-const doubles = kept("doubles"), shown = kept("shown"), wireless = p => p.link === "usb" && /:|\._adb/.test(p.id), apps = () => found.filter(p => p.link === "wifi" && p.paired);
-/** adb gives an address or only a name; with a name, it is the same phone if there is just one of each. */
-function findDoubles() {
-  const on = apps().filter(p => p.ready), w = found.filter(wireless), ip = s => s.split(":")[0];
-  for (const p of w) if (p.id.includes(":") ? on.some(a => ip(a.host) === ip(p.id)) : on.length === 1 && w.length === 1) if (!doubles.has(p.id)) { doubles.add(p.id); keep("doubles", doubles); }
-}
-const isHidden = p => canHide(p) && hidden.has(p.id) || doubles.has(p.id) && !shown.has(p.id) && apps().length > 0;
-const showHidden = () => { for (const id of doubles) shown.add(id); keep("shown", shown); hide([]); };
 const choose = id => { chosen = phoneId = localStorage.phone = id; };
 /** Which phone to use. One that somebody chose stays, ready or not, so files never go to another by surprise. */
 function pick(list) {
@@ -238,7 +228,7 @@ function menu(e, p) {
   const m = $("#menu"), r = e.currentTarget.getBoundingClientRect(), keys = !e.clientX && !e.clientY;
   const b = el("button", { type: "button", textContent: canHide(p) ? emulator(p) ? "Hide this emulator" : "Hide this phone" : "Forget this phone…", onclick: () => {
     m.hidePopover(); if (!canHide(p)) return forget(p);
-    if (chosen === p.id) chosen = null; shown.delete(p.id); keep("shown", shown); hide([...hidden, p.id]);
+    if (chosen === p.id) chosen = null; hide([...hidden, p.id]);
   } });
   const off = p.state === "disconnected", c = !p.paired ? null : el("button", { type: "button", textContent: off ? "Connect" : "Disconnect", disabled: !off && !p.ready, onclick: () => { m.hidePopover(); if (p.id === phoneId) choose(p.id); act("connect", { id: p.id, on: off }); } });
   m.replaceChildren(...[c, b].filter(Boolean)); m.style.left = (keys ? r.x + 12 : e.clientX) + "px"; m.style.top = (keys ? r.bottom : e.clientY) + "px"; m.showPopover(); $("button:enabled", m).focus();
@@ -246,7 +236,7 @@ function menu(e, p) {
 
 let lastPhones = "", lastKey = "", paired = "";
 function show() {
-  findDoubles(); const away = found.filter(isHidden).length; state.phones = found.filter(p => !isHidden(p));
+  const away = found.filter(p => canHide(p) && hidden.has(p.id)).length; state.phones = found.filter(p => !canHide(p) || !hidden.has(p.id));
   const fresh = paired && state.phones.find(p => p.id === paired);
   if (fresh) { paired = ""; choose(fresh.id); }
   if (!state.busy || !phone()) phoneId = pick(state.phones);
@@ -254,10 +244,10 @@ function show() {
   if (key !== lastPhones) {
     lastPhones = key;
     $("#phones").replaceChildren(...(state.phones.length ? state.phones.map(p => {
-      const li = el("li", { className: p.ready ? "" : "away", oncontextmenu: e => menu(e, p) }, el("button", { type: "button", className: "pick", onclick: () => { if (state.busy) return; choose(p.id); show(); } }, icon(p.link === "usb" && !wireless(p) ? CABLE : WIFI), el("span", {}, el("b", { textContent: p.name }), el("small", { textContent: p.note }))),
+      const li = el("li", { className: p.ready ? "" : "away", oncontextmenu: e => menu(e, p) }, el("button", { type: "button", className: "pick", onclick: () => { if (state.busy) return; choose(p.id); show(); } }, icon(p.link === "usb" ? CABLE : WIFI), el("span", {}, el("b", { textContent: p.name }), el("small", { textContent: p.note }))),
         p.paired ? null : el("button", { type: "button", className: "small", textContent: "Pair", onclick: () => pairing(p) }));
       if (p.id === phoneId) li.setAttribute("aria-current", "true"); return li;
-    }) : [el("li", { className: "none", textContent: state.loaded ? "No phones yet" : "Looking for phones" })]), ...(away ? [el("li", { className: "none" }, el("button", { type: "button", className: "small", textContent: `Show ${away} hidden`, onclick: showHidden }))] : []));
+    }) : [el("li", { className: "none", textContent: state.loaded ? "No phones yet" : "Looking for phones" })]), ...(away ? [el("li", { className: "none" }, el("button", { type: "button", className: "small", textContent: `Show ${away} hidden`, onclick: () => hide([]) }))] : []));
     $(".title", there.root).textContent = phone()?.name || "Phone";
   }
   $("#usb").hidden = !state.usb; $("#usb p").textContent = state.getAdb ? "To use USB, DroidDrop needs adb, a small tool from Google. Setting up downloads it from google.com under Google's terms." : state.usb;

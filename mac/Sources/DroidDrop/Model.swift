@@ -52,15 +52,6 @@ final class Model: ObservableObject {
     private var chosen: Phone.ID?
     /// Every phone that was found, with the hidden ones.
     private var found: [Phone] = [] { didSet { showPhones() } }
-    /// Wireless debugging of a phone that is in the list already, through its own app. Remembered, so
-    /// that it does not come and go with the connection.
-    private var doubles = Set(UserDefaults.standard.stringArray(forKey: "doubles") ?? []) {
-        didSet { UserDefaults.standard.set(Array(doubles), forKey: "doubles") }
-    }
-    /// Those the person wants to see all the same.
-    private var shown = Set(UserDefaults.standard.stringArray(forKey: "shown") ?? []) {
-        didSet { UserDefaults.standard.set(Array(shown), forKey: "shown") }
-    }
     @Published private var hidden = Set(UserDefaults.standard.stringArray(forKey: "hidden") ?? []) {
         didSet { UserDefaults.standard.set(Array(hidden), forKey: "hidden"); showPhones() }
     }
@@ -143,8 +134,6 @@ final class Model: ObservableObject {
     }
 
     private func showPhones() {
-        let new = Self.doubles(in: found).subtracting(doubles)
-        if !new.isEmpty { doubles.formUnion(new) }
         let list = found.filter { !isHidden($0) }
         if phones != list { phones = list }
         if sending { return } // the phone stays the same until the end
@@ -166,31 +155,14 @@ final class Model: ObservableObject {
         selection = phone.id
     }
 
-    /// The wireless debugging entries that are the same phone as one connected through its app. adb gives an
-    /// address or only a name; with a name, it is the same phone if there is just one of each.
-    nonisolated static func doubles(in phones: [Phone]) -> Set<Phone.ID> {
-        let apps = phones.filter { $0.link == .wifi && $0.paired && $0.ready }, wireless = phones.filter(\.isWireless)
-        func address(_ s: String) -> Substring { s.prefix { $0 != ":" } }
-        return Set(wireless.filter { w in
-            w.id.contains(":") ? apps.contains { address($0.host) == address(w.id) } : apps.count == 1 && wireless.count == 1
-        }.map(\.id))
-    }
-
-    private func isHidden(_ p: Phone) -> Bool {
-        if p.canHide && hidden.contains(p.id) { return true }
-        return doubles.contains(p.id) && !shown.contains(p.id) && found.contains { $0.link == .wifi && $0.paired }
-    }
+    private func isHidden(_ p: Phone) -> Bool { p.canHide && hidden.contains(p.id) }
     /// How many of the phones that are here now are hidden.
     var hiddenCount: Int { found.filter(isHidden).count }
     func hide(_ phone: Phone) {
         if chosen == phone.id { chosen = nil }
-        shown.remove(phone.id)
         hidden.insert(phone.id)
     }
-    func showHidden() {
-        shown.formUnion(doubles)
-        hidden = []
-    }
+    func showHidden() { hidden = [] }
 
     /// Adds what the link knows about a paired phone.
     private func describe(_ p: Phone) -> Phone {

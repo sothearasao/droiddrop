@@ -94,6 +94,7 @@ async function main() {
   await wait(5000); check(!(await listed()).includes("sdk test"), "a hidden phone came back");
   await press("#phones .none button"); await until(async () => (await listed()).includes("sdk test"), "showing hidden ones"); check(await current() === "Fake Phone", "the phone after showing");
   await until(async () => (await names("there")).includes("DCIM"), "the phone's files again"); pass("a chosen phone stays, and a right-click hides one");
+  check(!(await listed()).includes("Twice"), "wireless debugging is listed"); pass("wireless debugging is not listed");
   await click(await middle("#phones [aria-current]"), { button: "right" }); await shot("menu"); await click(await middle("#menu button")); await until(async () => /Fake Phone\s*Disconnected/.test(await listed()), "disconnecting");
   await wait(5000); check(/Fake Phone\s*Disconnected/.test(await listed()), "a disconnected phone came back"); check(await current() === "Fake Phone", "another phone was chosen after disconnecting");
   await until(() => ev(`/is disconnected/.test(document.querySelector("#there .empty").textContent)`), "saying so"); await shot("disconnected"); await press("#there .empty button.main");
@@ -145,7 +146,6 @@ async function main() {
     await press("#pair"); await ev(`(() => { const f = document.querySelector("#pairing form"); f.host.value = "127.0.0.1:47484"; f.code.value = ${JSON.stringify(code)}; f.requestSubmit(); })()`);
     await until(async () => /connected/.test(await ev(`document.querySelector("#phones").textContent`)), "the link", 40);
     await until(async () => (await names("there")).join() === "Movies", "the Wi-Fi phone's files"); await shot("wifi"); pass("pairs over Wi-Fi and stays connected");
-    await until(async () => !(await listed()).includes("Twice"), "one entry for one phone"); await press("#phones .none button"); await until(async () => (await listed()).includes("Twice"), "showing it all the same"); pass("lists a phone once, though adb has it too");
     recv.stdin.write("send " + join(shared, "Movies", "clip.mp4") + "\n");
     const inbox = await ev(`fetch("/api/places", { method: "POST", headers: { "X-Token": sessionStorage.token }, body: "{}" }).then(r => r.json()).then(j => j.places.find(p => p.name === "Downloads").path)`);
     await until(() => same(join(shared, "Movies", "clip.mp4"), join(inbox, "DroidDrop", "clip.mp4")), "a file from the phone", 30); await until(async () => /1 file from/.test(await ev(`document.querySelector("#incoming").textContent`)), "the message about it"); await shot("incoming");
