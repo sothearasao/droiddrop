@@ -54,6 +54,15 @@ struct ContentView: View {
         .alert("DroidDrop", isPresented: .init(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
             Button("OK") {}
         } message: { Text(model.alert ?? "") }
+        .background {
+            // On a view of its own, since one view shows only one alert.
+            Color.clear.alert("Forget \(model.forgetting?.name ?? "this phone")?",
+                              isPresented: .init(get: { model.forgetting != nil }, set: { if !$0 { model.forgetting = nil } }),
+                              presenting: model.forgetting) { p in
+                Button("Forget", role: .destructive) { model.forget(p) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("To use it over Wi-Fi again, you have to pair it again. Files on the phone and on this Mac stay.") }
+        }
     }
 
     @ViewBuilder private var page: some View {
@@ -119,6 +128,10 @@ private struct PhoneRow: View {
 
     private var selected: Bool { model.selection == phone.id }
 
+    private func item(_ a: Model.Action) -> some View {
+        Button(a.rawValue) { model.perform(a, phone) }.disabled(!model.can(a, phone))
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             Button { model.choose(phone) } label: {
@@ -146,11 +159,10 @@ private struct PhoneRow: View {
         .onHover { hover.on = $0 }
         .contextMenu {
             // Never empty, or a right-click does nothing.
-            Group {
-                if phone.canHide { Button(phone.isEmulator ? "Hide This Emulator" : "Hide This Phone") { model.hide(phone) } }
-                else { Button("Forget This Phone") { model.forget(phone) } }
-            }
-            .disabled(model.sending)
+            let all = Model.actions(for: phone)
+            ForEach(all.dropLast(), id: \.self) { item($0) }
+            Divider()
+            item(all[all.count - 1])
         }
     }
 }
@@ -247,7 +259,7 @@ private struct StartPanel: View {
             if let p = model.phone, !p.paired {
                 Button("Pair This Phone") { model.pairHost = p.host; model.showPairing = true }.buttonStyle(MainButton())
             } else if let p = model.phone, p.note.hasPrefix("Pair") {
-                Button("Forget This Phone") { model.forget(p) }.buttonStyle(MainButton())
+                Button("Forget This Phone") { model.forgetting = p }.buttonStyle(MainButton())
             } else {
                 Button("Choose Files") { model.choose() }.buttonStyle(MainButton()).disabled(!ready)
             }

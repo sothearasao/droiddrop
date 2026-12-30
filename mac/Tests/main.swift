@@ -41,3 +41,17 @@ check(Model.pick(from: [fake], chosen: "usb", now: "usb") == "emulator-5554", "a
 check(Model.pick(from: [fake, cable], chosen: "usb", now: "emulator-5554") == "usb", "a chosen phone is used again when it is back")
 check(Model.pick(from: [], chosen: "usb", now: "usb") == nil, "nothing is picked from an empty list")
 check(cable.canHide && fake.canHide && !on.canHide, "every phone can be hidden or forgotten")
+
+// A right-click always offers something that fits the phone.
+let stranger = Phone(id: "new", name: "New", link: .wifi, paired: false, ready: false, note: "")
+check(Model.actions(for: cable) == [.send, .browse, .folder, .hide], "menu of a USB phone")
+check(Model.actions(for: on) == [.send, .browse, .folder, .forget], "menu of a Wi-Fi phone")
+check(Model.actions(for: fake).last == .hideEmulator && Model.actions(for: stranger) == [.pair, .hide], "menu of an emulator and a new phone")
+await MainActor.run {
+    let m = Model()
+    check(m.can(.send, on) && !m.can(.send, off) && m.can(.forget, off), "files need a connected phone")
+    m.perform(.forget, on)
+    check(m.forgetting == on, "asks before it forgets a phone")
+    m.sending = true
+    check(Model.actions(for: on).allSatisfy { !m.can($0, on) }, "nothing changes during a transfer")
+}

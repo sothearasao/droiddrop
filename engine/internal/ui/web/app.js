@@ -202,7 +202,7 @@ function advice(p) {
     ...(state.phones.length || !state.loaded ? [] : [el("span", { textContent: "Plug in a phone with USB debugging on, or pair one over Wi-Fi." }), el("button", { type: "button", textContent: "Pair over Wi-Fi", onclick: () => pairing() })])];
   if (!p.paired) return [el("b", { textContent: "Pair with " + p.name }), el("span", { textContent: "You only do this once." }), el("button", { type: "button", className: "main", textContent: "Pair", onclick: () => pairing(p) })];
   const why = p.link === "usb" ? p.note + "." : { paused: "Your phone paused DroidDrop to save battery. Open it on the phone, and follow the steps there to stop this.", off: "Open DroidDrop on the phone and turn on receiving.", unpaired: "This computer was removed on the phone. Forget the phone here, then pair again." }[p.state] || "Put the phone on the same Wi-Fi as this computer, and turn on receiving in DroidDrop.";
-  return [el("b", { textContent: p.name + " is not connected" }), el("span", { textContent: why }), p.link === "wifi" ? el("button", { type: "button", textContent: "Forget this phone", onclick: () => act("forget", { id: p.id }) }) : null].filter(Boolean);
+  return [el("b", { textContent: p.name + " is not connected" }), el("span", { textContent: why }), p.link === "wifi" ? el("button", { type: "button", textContent: "Forget this phone", onclick: () => forget(p) }) : null].filter(Boolean);
 }
 
 /** Every phone that was found, with the hidden ones; the one somebody clicked; and those they hid. */
@@ -215,13 +215,19 @@ function pick(list) {
   const now = list.find(p => p.id === phoneId), real = list.filter(p => !emulator(p));
   return (list.find(p => p.id === chosen) || (now?.ready ? now : real.find(p => p.ready) || now || real[0] || list[0]))?.id;
 }
+/** Asks first, since the phone has to be paired again afterwards. */
+function forget(p) {
+  const d = $("#forget"); $("h1", d).textContent = `Forget ${p.name}?`; d.showModal(); $(".cancel", d).focus();
+  $(".cancel", d).onclick = () => d.close();
+  $("form", d).onsubmit = () => { if (chosen === p.id) chosen = null; act("forget", { id: p.id }); };
+}
 /** What a right-click on a phone offers. */
 function menu(e, p) {
   e.preventDefault(); if (state.busy) return;
   const m = $("#menu"), r = e.currentTarget.getBoundingClientRect(), keys = !e.clientX && !e.clientY;
-  const b = el("button", { type: "button", textContent: canHide(p) ? emulator(p) ? "Hide this emulator" : "Hide this phone" : "Forget this phone", onclick: () => {
-    m.hidePopover(); if (chosen === p.id) chosen = null;
-    canHide(p) ? hide([...hidden, p.id]) : act("forget", { id: p.id });
+  const b = el("button", { type: "button", textContent: canHide(p) ? emulator(p) ? "Hide this emulator" : "Hide this phone" : "Forget this phone…", onclick: () => {
+    m.hidePopover(); if (!canHide(p)) return forget(p);
+    if (chosen === p.id) chosen = null; hide([...hidden, p.id]);
   } });
   m.replaceChildren(b); m.style.left = (keys ? r.x + 12 : e.clientX) + "px"; m.style.top = (keys ? r.bottom : e.clientY) + "px"; m.showPopover(); b.focus();
 }

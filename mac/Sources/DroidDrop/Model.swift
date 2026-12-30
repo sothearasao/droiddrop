@@ -87,6 +87,8 @@ final class Model: ObservableObject {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(history), forKey: "history") }
     }
     @Published var showFolders = false
+    /// The phone to forget, once the person confirms it.
+    @Published var forgetting: Phone?
     @Published var verify = UserDefaults.standard.bool(forKey: "verify") {
         didSet { UserDefaults.standard.set(verify, forKey: "verify") }
     }
@@ -419,6 +421,37 @@ final class Model: ObservableObject {
             return nil
         } catch {
             return error.localizedDescription
+        }
+    }
+
+    /// What a right-click on a phone offers.
+    enum Action: String {
+        case send = "Send Files…", browse = "Browse Files", folder = "Change Save Folder…", pair = "Pair This Phone…"
+        case hide = "Hide This Phone", hideEmulator = "Hide This Emulator", forget = "Forget This Phone…"
+    }
+
+    nonisolated static func actions(for p: Phone) -> [Action] {
+        (p.paired ? [.send, .browse, .folder] : [.pair]) + [!p.canHide ? .forget : p.isEmulator ? .hideEmulator : .hide]
+    }
+
+    /// Nothing about the phones changes during a transfer, and files need a phone that is connected.
+    func can(_ a: Action, _ p: Phone) -> Bool {
+        if sending { return false }
+        switch a {
+        case .send, .browse, .folder: return p.ready
+        default: return true
+        }
+    }
+
+    func perform(_ a: Action, _ p: Phone) {
+        guard can(a, p) else { return }
+        switch a {
+        case .send: choose(p); choose()
+        case .browse: choose(p); tab = .files
+        case .folder: choose(p); showFolders = true
+        case .pair: pairHost = p.host; showPairing = true
+        case .hide, .hideEmulator: hide(p)
+        case .forget: forgetting = p
         }
     }
 
