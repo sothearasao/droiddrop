@@ -11,6 +11,9 @@ struct Phone: Identifiable, Equatable, Hashable {
     var ready: Bool
     var note: String
 
+    /// The person disconnected it, so DroidDrop leaves it alone.
+    var isDisconnected: Bool { paired && note == Self.disconnected }
+    static let disconnected = "Disconnected"
     /// Android running in a window on this Mac.
     var isEmulator: Bool { id.hasPrefix("emulator-") }
     /// A paired phone on Wi-Fi is forgotten instead.
@@ -152,8 +155,9 @@ enum Engine {
     private static func target(_ phone: Phone) -> [String] { [phone.link == .usb ? "--usb" : "--wifi", phone.id] }
 
     /// Starts a transfer. An empty folder means the default one. Lines arrive on the main actor, and the stream ends when the engine exits.
-    static func send(_ files: [URL], to phone: Phone, folder: String, verify: Bool) throws -> (Process, AsyncStream<Progress>) {
-        try start(["send"] + target(phone) + ["--json", "--dest", folder] + (verify ? ["--verify"] : []) + ["--"] + files.map(\.path))
+    static func send(_ files: [URL], to phone: Phone, folder: String, verify: Bool, notUSB: [String] = []) throws -> (Process, AsyncStream<Progress>) {
+        let leave = phone.link == .wifi && !notUSB.isEmpty ? ["--not-usb", notUSB.joined(separator: ",")] : []
+        return try start(["send"] + target(phone) + ["--json", "--dest", folder] + leave + (verify ? ["--verify"] : []) + ["--"] + files.map(\.path))
     }
 
     /// Fetches files and folders from the phone into a folder on the Mac.

@@ -137,7 +137,7 @@ type trial struct {
 }
 
 // try sends a file of size, and calls during once some of it has arrived.
-func try(t *testing.T, size int64, other bool, during func(*trial)) *trial {
+func try(t *testing.T, size int64, other bool, during func(*trial), leave ...string) *trial {
 	old := cableEvery
 	cableEvery = 50 * time.Millisecond
 	t.Cleanup(func() { cableEvery = old })
@@ -175,7 +175,7 @@ func try(t *testing.T, size int64, other bool, during func(*trial)) *trial {
 		}
 		during(x)
 	}()
-	s := &Sender{Phone: p.Paired, Addr: addr, Streams: 2, Rep: x.rep, Cable: true}
+	s := &Sender{Phone: p.Paired, Addr: addr, Streams: 2, Rep: x.rep, Cable: true, NotUSB: leave}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	err := s.Send(ctx, append([]string{name}, small...))
@@ -262,5 +262,12 @@ func TestAnotherPhoneOnCable(t *testing.T) {
 	}
 	if x.was("both") {
 		t.Error("used another phone")
+	}
+}
+
+func TestLeavesDisconnectedPhoneAlone(t *testing.T) {
+	x := try(t, 160<<20, false, func(x *trial) { x.cable.set(true) }, "PHONE1")
+	if n := x.cable.bytes.Load(); n != 0 {
+		t.Errorf("%d bytes went over the cable", n)
 	}
 }

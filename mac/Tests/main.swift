@@ -44,8 +44,8 @@ check(cable.canHide && fake.canHide && !on.canHide, "every phone can be hidden o
 
 // A right-click always offers something that fits the phone.
 let stranger = Phone(id: "new", name: "New", link: .wifi, paired: false, ready: false, note: "")
-check(Model.actions(for: cable) == [.send, .browse, .folder, .hide], "menu of a USB phone")
-check(Model.actions(for: on) == [.send, .browse, .folder, .forget], "menu of a Wi-Fi phone")
+check(Model.actions(for: cable) == [.send, .browse, .folder, .disconnect, .hide], "menu of a USB phone")
+check(Model.actions(for: on) == [.send, .browse, .folder, .disconnect, .forget], "menu of a Wi-Fi phone")
 check(Model.actions(for: fake).last == .hideEmulator && Model.actions(for: stranger) == [.pair, .hide], "menu of an emulator and a new phone")
 await MainActor.run {
     let m = Model()
@@ -60,3 +60,5 @@ var moving = Progress.decode("{\"type\":\"progress\",\"filesFound\":1,\"bytesFou
 check(moving.atOnce("Sending") == "Sending 1 file over 6 connections, using Wi-Fi and USB", "says that the cable is used too")
 moving.over = nil
 check(moving.atOnce("Sending") == "Sending 1 file over 6 connections", "says nothing about the cable otherwise")
+let left = Phone(id: "wifi", name: "Mine", link: .wifi, ready: false, note: Phone.disconnected)
+check(Model.actions(for: left).contains(.connect) && !Model.actions(for: left).contains(.disconnect), "a disconnected phone can be connected")

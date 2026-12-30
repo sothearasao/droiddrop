@@ -71,6 +71,10 @@ final class Model: ObservableObject {
     @Published private var mayBrowse = Set(UserDefaults.standard.stringArray(forKey: "mayBrowse") ?? []) {
         didSet { UserDefaults.standard.set(Array(mayBrowse), forKey: "mayBrowse") }
     }
+    /// Phones the person disconnected here. They stay paired, and connected for other programs.
+    private var disconnected = Set(UserDefaults.standard.stringArray(forKey: "disconnected") ?? []) {
+        didSet { UserDefaults.standard.set(Array(disconnected), forKey: "disconnected") }
+    }
     private var links: [String: PhoneLink] = [:]
     let phoneFiles = PhoneBrowser()
     let macFiles = MacBrowser()
@@ -162,8 +166,13 @@ final class Model: ObservableObject {
 
     /// Adds what the link knows about a paired phone.
     private func describe(_ p: Phone) -> Phone {
-        guard p.link == .wifi, p.paired, let s = states[p.id] else { return p }
         var p = p
+        if disconnected.contains(p.id), p.paired {
+            p.ready = false
+            p.note = Phone.disconnected
+            return p
+        }
+        guard p.link == .wifi, p.paired, let s = states[p.id] else { return p }
         switch s {
         case "connected": p.ready = true; p.note = "Wi-Fi, connected"
         case "off": p.ready = false; p.note = "Receiving is off on the phone"
@@ -186,7 +195,7 @@ final class Model: ObservableObject {
     }
 
     private func keepLinks() {
-        let wanted = phones.filter { $0.link == .wifi && $0.paired }
+        let wanted = phones.filter { $0.link == .wifi && $0.paired && !disconnected.contains($0.id) }
         for (id, l) in links where !wanted.contains(where: { $0.id == id }) || l.browse != mayBrowse.contains(id) {
             l.stop()
             links[id] = nil
@@ -357,7 +366,7 @@ final class Model: ObservableObject {
             var slow = 0
             do {
                 let (p, events) = try request.fetch.isEmpty
-                    ? Engine.send(request.files, to: phone, folder: request.folder, verify: request.verify)
+                    ? Engine.send(request.files, to: phone, folder: request.folder, verify: request.verify, notUSB: Array(disconnected))
                     : Engine.get(request.fetch, from: phone, to: request.staging ?? request.to ?? Self.inbox)
                 process = p
                 for await e in events {
@@ -417,6 +426,7 @@ final class Model: ObservableObject {
             await refresh()
             if let p = phones.first(where: { $0.link == .wifi && $0.paired && ($0.host == host || $0.host.hasPrefix(host + ":")) }) {
                 choose(p)
+                connect(p)
             }
             return nil
         } catch {
@@ -427,11 +437,12 @@ final class Model: ObservableObject {
     /// What a right-click on a phone offers.
     enum Action: String {
         case send = "Send Files…", browse = "Browse Files", folder = "Change Save Folder…", pair = "Pair This Phone…"
+        case disconnect = "Disconnect", connect = "Connect"
         case hide = "Hide This Phone", hideEmulator = "Hide This Emulator", forget = "Forget This Phone…"
     }
 
     nonisolated static func actions(for p: Phone) -> [Action] {
-        (p.paired ? [.send, .browse, .folder] : [.pair]) + [!p.canHide ? .forget : p.isEmulator ? .hideEmulator : .hide]
+        (p.paired ? [.send, .browse, .folder, p.isDisconnected ? .connect : .disconnect] : [.pair]) + [!p.canHide ? .forget : p.isEmulator ? .hideEmulator : .hide]
     }
 
     /// Nothing about the phones changes during a transfer, and files need a phone that is connected.
@@ -439,8 +450,26 @@ final class Model: ObservableObject {
         if sending { return false }
         switch a {
         case .send, .browse, .folder: return p.ready
+        case .disconnect: return p.ready && !receiving(from: p)
+        case .forget: return !receiving(from: p)
         default: return true
         }
+    }
+
+    /// Files are on their way because somebody asked for them on the phone.
+    private func receiving(from p: Phone) -> Bool { incoming.map { $0.type != "done" } == true && incomingFrom == p.name }
+
+    /// Leaves a phone alone. Nothing changes for other programs that use it, such as over adb.
+    private func disconnect(_ p: Phone) {
+        disconnected.insert(p.id)
+        states[p.id] = nil
+        found = found.map(describe)
+        keepLinks()
+    }
+
+    func connect(_ p: Phone) {
+        guard disconnected.remove(p.id) != nil else { return }
+        Task { await refresh() }
     }
 
     func perform(_ a: Action, _ p: Phone) {
@@ -450,6 +479,8 @@ final class Model: ObservableObject {
         case .browse: choose(p); tab = .files
         case .folder: choose(p); showFolders = true
         case .pair: pairHost = p.host; showPairing = true
+        case .disconnect: disconnect(p)
+        case .connect: connect(p)
         case .hide, .hideEmulator: hide(p)
         case .forget: forgetting = p
         }
@@ -459,6 +490,7 @@ final class Model: ObservableObject {
         Task {
             do { _ = try await Engine.run(["forget", phone.id]) } catch { alert = error.localizedDescription }
             if chosen == phone.id { chosen = nil }
+            disconnected.remove(phone.id)
             states[phone.id] = nil
             await refresh()
         }

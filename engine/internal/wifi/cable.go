@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,7 +48,7 @@ func (s *Sender) findCable(ctx context.Context, others map[string]bool) (string,
 	here := map[string]bool{}
 	for _, serial := range adb.Plugged(ctx) {
 		here[serial] = true
-		if others[serial] || strings.HasPrefix(serial, "emulator-") {
+		if others[serial] || slices.Contains(s.NotUSB, serial) || strings.HasPrefix(serial, "emulator-") {
 			continue
 		}
 		c, hello, err := s.openCable(ctx, serial)

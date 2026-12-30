@@ -90,10 +90,14 @@ async function main() {
   await click(await middle("#phones li:first-child .pick")); check(await current() === "sdk test", "choosing a phone");
   await wait(9000); check(await current() === "sdk test", "the list went back to another phone by itself"); // it looks for phones every few seconds
   await click(await middle("#phones li:first-child"), { button: "right" }); await until(() => ev(`document.querySelector("#menu").matches(":popover-open")`), "the menu", 3); await shot("menu");
-  await click(await middle("#menu button")); await until(async () => !(await listed()).includes("sdk test"), "hiding"); check(await current() === "Fake Phone", "the phone after hiding");
+  await click(await middle("#menu button:last-child")); await until(async () => !(await listed()).includes("sdk test"), "hiding"); check(await current() === "Fake Phone", "the phone after hiding");
   await wait(5000); check(!(await listed()).includes("sdk test"), "a hidden phone came back");
   await press("#phones .none button"); await until(async () => (await listed()).includes("sdk test"), "showing hidden ones"); check(await current() === "Fake Phone", "the phone after showing");
   await until(async () => (await names("there")).includes("DCIM"), "the phone's files again"); pass("a chosen phone stays, and a right-click hides one");
+  await click(await middle("#phones [aria-current]"), { button: "right" }); await shot("menu"); await click(await middle("#menu button")); await until(async () => /Fake Phone\s*Disconnected/.test(await listed()), "disconnecting");
+  await wait(5000); check(/Fake Phone\s*Disconnected/.test(await listed()), "a disconnected phone came back"); check(await current() === "Fake Phone", "another phone was chosen after disconnecting");
+  await until(() => ev(`/is disconnected/.test(document.querySelector("#there .empty").textContent)`), "saying so"); await shot("disconnected"); await press("#there .empty button.main");
+  await until(async () => await ev(`!document.querySelector("#there .list").hidden`) && (await names("there")).includes("DCIM"), "the files after connecting again"); await wait(1000); // it reads the folder again pass("disconnects a phone, and connects it again");
 
   // ---- Buttons
   await twice(await at("there", "Pictures")); await at("there", "Family");
@@ -151,7 +155,7 @@ async function main() {
     pass("the phone sees only the shared folders, and only if allowed");
     await click(await at("here", "Trip")); await twice(await at("there", "Movies")); await at("there", "clip.mp4"); await click(await at("here", "Trip")); ended = +await ev("document.body.dataset.finished"); await press("#here .move"); await idle();
     check(same(join(pc, "Trip", "Day 1", "one.jpg"), join(shared, "Movies", "Trip", "Day 1", "one.jpg")), "Wi-Fi copy differs"); pass("sends over Wi-Fi");
-    const ask = async () => { await click(await middle("#phones [aria-current]"), { button: "right" }); await click(await middle("#menu button")); check(await ev(`document.querySelector("#forget").open`), "it did not ask first"); };
+    const ask = async () => { await click(await middle("#phones [aria-current]"), { button: "right" }); await click(await middle("#menu button:last-child")); check(await ev(`document.querySelector("#forget").open`), "it did not ask first"); };
     const paired = () => JSON.parse(readFileSync(join(T, "settings", "devices.json"))).length;
     await ask(); await shot("forget"); await press("#forget .cancel"); await wait(500); check(paired() === 1, "forgotten after Cancel");
     await ask(); await press("#forget .main"); await until(() => paired() === 0, "forgetting"); await until(async () => await current() === "Fake Phone", "the phone after forgetting"); pass("asks before it forgets a phone");

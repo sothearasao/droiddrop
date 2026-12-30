@@ -33,7 +33,8 @@ type Sender struct {
 	Verify  bool // compare contents afterwards
 	Rep     *event.Reporter
 
-	Cable bool // also use a cable, when the phone is plugged in
+	Cable  bool     // also use a cable, when the phone is plugged in
+	NotUSB []string // serial numbers of phones to leave alone on the cable
 
 	moved atomic.Pointer[string] // the phone's new address, if it changed
 	cable atomic.Pointer[string] // the phone's serial number while the cable is in use

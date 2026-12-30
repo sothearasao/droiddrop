@@ -201,6 +201,7 @@ function advice(p) {
   if (!p) return [el("b", { textContent: state.phones.length ? "Choose a phone" : state.loaded ? "No phone yet" : "Looking for phones" }),
     ...(state.phones.length || !state.loaded ? [] : [el("span", { textContent: "Plug in a phone with USB debugging on, or pair one over Wi-Fi." }), el("button", { type: "button", textContent: "Pair over Wi-Fi", onclick: () => pairing() })])];
   if (!p.paired) return [el("b", { textContent: "Pair with " + p.name }), el("span", { textContent: "You only do this once." }), el("button", { type: "button", className: "main", textContent: "Pair", onclick: () => pairing(p) })];
+  if (p.state === "disconnected") return [el("b", { textContent: p.name + " is disconnected" }), el("span", { textContent: "DroidDrop leaves it alone until you connect it again." }), el("button", { type: "button", className: "main", textContent: "Connect", onclick: () => act("connect", { id: p.id, on: true }) })];
   const why = p.link === "usb" ? p.note + "." : { paused: "Your phone paused DroidDrop to save battery. Open it on the phone, and follow the steps there to stop this.", off: "Open DroidDrop on the phone and turn on receiving.", unpaired: "This computer was removed on the phone. Forget the phone here, then pair again." }[p.state] || "Put the phone on the same Wi-Fi as this computer, and turn on receiving in DroidDrop.";
   return [el("b", { textContent: p.name + " is not connected" }), el("span", { textContent: why }), p.link === "wifi" ? el("button", { type: "button", textContent: "Forget this phone", onclick: () => forget(p) }) : null].filter(Boolean);
 }
@@ -229,7 +230,8 @@ function menu(e, p) {
     m.hidePopover(); if (!canHide(p)) return forget(p);
     if (chosen === p.id) chosen = null; hide([...hidden, p.id]);
   } });
-  m.replaceChildren(b); m.style.left = (keys ? r.x + 12 : e.clientX) + "px"; m.style.top = (keys ? r.bottom : e.clientY) + "px"; m.showPopover(); b.focus();
+  const off = p.state === "disconnected", c = !p.paired ? null : el("button", { type: "button", textContent: off ? "Connect" : "Disconnect", disabled: !off && !p.ready, onclick: () => { m.hidePopover(); act("connect", { id: p.id, on: off }); } });
+  m.replaceChildren(...[c, b].filter(Boolean)); m.style.left = (keys ? r.x + 12 : e.clientX) + "px"; m.style.top = (keys ? r.bottom : e.clientY) + "px"; m.showPopover(); $("button:enabled", m).focus();
 }
 
 let lastPhones = "", lastKey = "", paired = "";

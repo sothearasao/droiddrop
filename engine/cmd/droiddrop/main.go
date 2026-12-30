@@ -412,6 +412,7 @@ func send(ctx context.Context, args []string) error {
 	streams := fs.Int("streams", 4, "")
 	check := fs.Bool("verify", false, "")
 	wifiOnly := fs.Bool("wifi-only", false, "")
+	notUSB := fs.String("not-usb", "", "") // serial numbers, with commas between them
 	asJSON := fs.Bool("json", false, "")
 	ctx = untilEOF(ctx, fs, args)
 	if fs.NArg() == 0 {
@@ -431,7 +432,7 @@ func send(ctx context.Context, args []string) error {
 	} else if err == nil {
 		var rel string
 		rel, err = wifi.Relative(*dest)
-		s = &wifi.Sender{Phone: t.phone, Addr: t.phone.Host, Dest: rel, Streams: *streams, Verify: *check, Rep: rep, Cable: !*wifiOnly}
+		s = &wifi.Sender{Phone: t.phone, Addr: t.phone.Host, Dest: rel, Streams: *streams, Verify: *check, Rep: rep, Cable: !*wifiOnly, NotUSB: strings.Split(*notUSB, ",")}
 	}
 	rep.Start()
 	if err == nil {

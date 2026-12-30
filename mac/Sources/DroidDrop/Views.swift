@@ -258,6 +258,8 @@ private struct StartPanel: View {
             .fixedSize(horizontal: false, vertical: true)
             if let p = model.phone, !p.paired {
                 Button("Pair This Phone") { model.pairHost = p.host; model.showPairing = true }.buttonStyle(MainButton())
+            } else if let p = model.phone, p.isDisconnected {
+                Button("Connect") { model.connect(p) }.buttonStyle(MainButton())
             } else if let p = model.phone, p.note.hasPrefix("Pair") {
                 Button("Forget This Phone") { model.forgetting = p }.buttonStyle(MainButton())
             } else {
@@ -283,6 +285,7 @@ private struct StartPanel: View {
 extension Phone {
     var headline: String {
         if !paired { return "Pair with \(name)" }
+        if isDisconnected { return "\(name) is disconnected" }
         return ready ? "Drop files or folders here" : "\(name) is not connected"
     }
 
@@ -290,6 +293,7 @@ extension Phone {
     var advice: String {
         if !paired { return "You only do this once." }
         if ready { return "They go straight to \(name)." }
+        if isDisconnected { return "DroidDrop leaves it alone until you connect it again." }
         if link == .usb { return note + "." }
         if note.hasPrefix("Paused") { return "Your phone paused DroidDrop to save battery. Open it on the phone, and follow the steps there to stop this." }
         if note.hasPrefix("Receiving is off") { return "Open DroidDrop on the phone and turn on receiving." }

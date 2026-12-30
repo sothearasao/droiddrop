@@ -89,6 +89,7 @@ type state struct {
 
 type settings struct {
 	Browse map[string]bool `json:"browse"`
+	Off    map[string]bool `json:"off"` // phones that were disconnected here
 	Keep   bool            `json:"keep"`
 }
 
@@ -157,7 +158,7 @@ func Run(ctx context.Context, version string, args []string) error {
 	defer quit()
 	a := &app{ctx: ctx, quit: quit, exe: exe, dir: dir, inbox: filepath.Join(down, "DroidDrop"), host: l.Addr().String(),
 		token: random(), keys: map[string]time.Time{}, watch: map[chan struct{}]bool{}, links: map[string]*link{}, states: map[string]string{}}
-	a.set.Browse = map[string]bool{}
+	a.set.Browse, a.set.Off = map[string]bool{}, map[string]bool{}
 	if b, err := os.ReadFile(filepath.Join(dir, "window.json")); err == nil {
 		json.Unmarshal(b, &a.set)
 	}
@@ -390,11 +391,29 @@ func (a *app) refresh() {
 	})
 }
 
+// connect lets DroidDrop use a phone, or leave it alone. A phone on USB stays connected for other programs.
+func (a *app) connect(id string, on bool) {
+	a.change(func(*state) {
+		delete(a.set.Off, id)
+		if !on {
+			a.set.Off[id] = true
+		}
+		delete(a.states, id)
+		a.save()
+		a.describe()
+		a.keepLinks()
+	})
+}
+
 // describe adds what the links know. The lock is held.
 func (a *app) describe() {
 	for i := range a.st.Phones {
 		p := &a.st.Phones[i]
 		p.Browse = a.set.Browse[p.ID]
+		if a.set.Off[p.ID] && p.Paired {
+			p.Ready, p.State, p.Note = false, "disconnected", "Disconnected"
+			continue
+		}
 		if p.Link != "wifi" || !p.Paired {
 			continue
 		}
@@ -422,7 +441,7 @@ func (a *app) describe() {
 func (a *app) keepLinks() {
 	want := map[string]bool{}
 	for _, p := range a.st.Phones {
-		if p.Link == "wifi" && p.Paired {
+		if p.Link == "wifi" && p.Paired && !a.set.Off[p.ID] {
 			want[p.ID] = true
 		}
 	}
@@ -511,12 +530,25 @@ func (a *app) work() {
 	}
 }
 
+// off lists the phones that were disconnected here.
+func (a *app) off() (ids []string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for id := range a.set.Off {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func (a *app) run(j *job) {
 	args := []string{j.Kind, "--" + j.Phone.Link, j.Phone.ID, "--json", "--until-eof"}
 	if j.Kind == "send" {
 		args = append(args, "--dest", j.To)
 		if j.Verify {
 			args = append(args, "--verify")
+		}
+		if off := a.off(); j.Phone.Link == "wifi" && len(off) > 0 {
+			args = append(args, "--not-usb", strings.Join(off, ","))
 		}
 	} else {
 		args = append(args, "--to", j.To)
@@ -640,7 +672,20 @@ func (a *app) routes() http.Handler {
 			read(r, &q)
 			_, err := a.output(r.Context(), "forget", q.ID)
 			a.refresh()
+			a.connect(q.ID, true)
 			return nil, err
+		},
+		"connect": func(r *http.Request) (any, error) {
+			var q struct {
+				ID string
+				On bool
+			}
+			read(r, &q)
+			a.connect(q.ID, q.On)
+			if q.On {
+				a.refresh()
+			}
+			return nil, nil
 		},
 		"browse": func(r *http.Request) (any, error) {
 			var q struct {
@@ -863,7 +908,9 @@ func (a *app) pair(r *http.Request) (any, error) {
 	if err != nil || len(all) == 0 {
 		return nil, err
 	}
-	return map[string]string{"id": all[len(all)-1].ID}, nil // the newest is last
+	id := all[len(all)-1].ID // the newest is last
+	a.connect(id, true)
+	return map[string]string{"id": id}, nil
 }
 
 func (a *app) uploadDir(id string) (string, error) {
