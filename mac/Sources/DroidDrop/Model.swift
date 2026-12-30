@@ -46,7 +46,15 @@ final class Model: ObservableObject {
     static let defaultFolder = "Download/DroidDrop"
 
     @Published var phones: [Phone] = []
-    @Published var selection: Phone.ID?
+    /// The phone in use. Change it with `choose`, or it is picked from the list.
+    @Published private(set) var selection: Phone.ID?
+    /// The phone the person clicked, which stays in use even while it is not ready.
+    private var chosen: Phone.ID?
+    /// Every phone that was found, with the hidden ones.
+    private var found: [Phone] = [] { didSet { showPhones() } }
+    @Published private var hidden = Set(UserDefaults.standard.stringArray(forKey: "hidden") ?? []) {
+        didSet { UserDefaults.standard.set(Array(hidden), forKey: "hidden"); showPhones() }
+    }
     @Published var usbProblem: String?
     @Published var loaded = false
     @Published var progress: Progress?
@@ -110,17 +118,45 @@ final class Model: ObservableObject {
     func refresh() async {
         do {
             let r = try await Engine.phones()
-            phones = r.phones.map(describe)
+            found = r.phones.map(describe)
             keepLinks()
             usbProblem = r.usbProblem
         } catch {
             usbProblem = error.localizedDescription
         }
         loaded = true
-        if phone == nil || phone?.ready == false, let first = phones.first(where: \.ready) {
-            selection = first.id
-        }
     }
+
+    private func showPhones() {
+        let list = found.filter { !isHidden($0) }
+        if phones != list { phones = list }
+        if sending { return } // the phone stays the same until the end
+        let next = Self.pick(from: list, chosen: chosen, now: selection)
+        if selection != next { selection = next }
+    }
+
+    /// Which phone to use. One that somebody chose stays, ready or not, so files never go to another by surprise.
+    nonisolated static func pick(from phones: [Phone], chosen: Phone.ID?, now: Phone.ID?) -> Phone.ID? {
+        if let p = phones.first(where: { $0.id == chosen }) { return p.id }
+        let now = phones.first { $0.id == now }, real = phones.filter { !$0.isEmulator }
+        if let now, now.ready { return now.id }
+        return (real.first(where: \.ready) ?? now ?? real.first ?? phones.first)?.id
+    }
+
+    func choose(_ phone: Phone) {
+        guard !sending else { return }
+        chosen = phone.id
+        selection = phone.id
+    }
+
+    private func isHidden(_ p: Phone) -> Bool { p.canHide && hidden.contains(p.id) }
+    /// How many of the phones that are here now are hidden.
+    var hiddenCount: Int { found.filter(isHidden).count }
+    func hide(_ phone: Phone) {
+        if chosen == phone.id { chosen = nil }
+        hidden.insert(phone.id)
+    }
+    func showHidden() { hidden = [] }
 
     /// Adds what the link knows about a paired phone.
     private func describe(_ p: Phone) -> Phone {
@@ -162,7 +198,7 @@ final class Model: ObservableObject {
     private func heard(_ e: Progress, from id: String) {
         if let s = e.state {
             states[id] = s
-            phones = phones.map(describe)
+            found = found.map(describe)
             return
         }
         guard e.job != nil else { return }
@@ -378,7 +414,7 @@ final class Model: ObservableObject {
             _ = try await Engine.run(args)
             await refresh()
             if let p = phones.first(where: { $0.link == .wifi && $0.paired && ($0.host == host || $0.host.hasPrefix(host + ":")) }) {
-                selection = p.id
+                choose(p)
             }
             return nil
         } catch {
@@ -388,7 +424,9 @@ final class Model: ObservableObject {
 
     func forget(_ phone: Phone) {
         Task {
-            _ = try? await Engine.run(["forget", phone.id])
+            do { _ = try await Engine.run(["forget", phone.id]) } catch { alert = error.localizedDescription }
+            if chosen == phone.id { chosen = nil }
+            states[phone.id] = nil
             await refresh()
         }
     }

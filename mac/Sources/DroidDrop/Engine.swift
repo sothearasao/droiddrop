@@ -10,6 +10,11 @@ struct Phone: Identifiable, Equatable, Hashable {
     var paired = true
     var ready: Bool
     var note: String
+
+    /// Android running in a window on this Mac.
+    var isEmulator: Bool { id.hasPrefix("emulator-") }
+    /// A paired phone on Wi-Fi is forgotten instead.
+    var canHide: Bool { link == .usb || !paired }
 }
 
 /// A progress line from the engine.
@@ -123,7 +128,7 @@ enum Engine {
         let r = try JSONDecoder().decode(Reply.self, from: await run(["devices", "--json", "--quick"]))
         let usb = r.usb.map { d in
             Phone(id: d.serial, name: d.model, link: .usb, ready: d.state == "device",
-                  note: d.state == "device" ? "USB" : d.state == "unauthorized" ? "Allow USB debugging on the phone" : "USB, \(d.state)")
+                  note: d.state == "device" ? (d.serial.hasPrefix("emulator-") ? "Emulator on this Mac" : "USB") : d.state == "unauthorized" ? "Allow USB debugging on the phone" : "USB, \(d.state)")
         }
         let wifi = r.wifi.map { d in
             Phone(id: d.id, name: d.name, link: .wifi, host: d.host, paired: d.paired, ready: d.paired && d.online,

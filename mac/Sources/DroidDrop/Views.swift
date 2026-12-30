@@ -86,10 +86,13 @@ private struct Sidebar: View {
             if model.phones.isEmpty {
                 Text(model.loaded ? "No phones yet" : "Looking for phones").foregroundStyle(.secondary).padding(8)
             }
+            if model.hiddenCount > 0 {
+                Button("Show \(model.hiddenCount) Hidden") { model.showHidden() }
+                    .buttonStyle(.link).font(.caption).padding(.horizontal, 8).padding(.top, 4)
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .disabled(model.sending)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: Space.small) {
                 if let problem = model.usbProblem {
@@ -118,7 +121,7 @@ private struct PhoneRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { model.selection = phone.id } label: {
+            Button { model.choose(phone) } label: {
                 HStack(spacing: 10) {
                     Badge(symbol: phone.link == .usb ? "cable.connector" : "wifi", tint: phone.ready ? .brand : .secondary)
                     VStack(alignment: .leading, spacing: 1) {
@@ -130,17 +133,24 @@ private struct PhoneRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(model.sending)
             .accessibilityAddTraits(selected ? .isSelected : [])
             if !phone.paired {
-                Button("Pair") { model.pairHost = phone.host; model.showPairing = true }.controlSize(.small)
+                Button("Pair") { model.pairHost = phone.host; model.showPairing = true }.controlSize(.small).disabled(model.sending)
             }
         }
         .padding(8)
+        .contentShape(Rectangle())
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
             .fill(selected ? Color.brand.opacity(0.18) : Color.primary.opacity(hover.on ? 0.06 : 0)))
         .onHover { hover.on = $0 }
         .contextMenu {
-            if phone.link == .wifi && phone.paired { Button("Forget This Phone") { model.forget(phone) } }
+            // Never empty, or a right-click does nothing.
+            Group {
+                if phone.canHide { Button(phone.isEmulator ? "Hide This Emulator" : "Hide This Phone") { model.hide(phone) } }
+                else { Button("Forget This Phone") { model.forget(phone) } }
+            }
+            .disabled(model.sending)
         }
     }
 }
@@ -236,6 +246,8 @@ private struct StartPanel: View {
             .fixedSize(horizontal: false, vertical: true)
             if let p = model.phone, !p.paired {
                 Button("Pair This Phone") { model.pairHost = p.host; model.showPairing = true }.buttonStyle(MainButton())
+            } else if let p = model.phone, p.note.hasPrefix("Pair") {
+                Button("Forget This Phone") { model.forget(p) }.buttonStyle(MainButton())
             } else {
                 Button("Choose Files") { model.choose() }.buttonStyle(MainButton()).disabled(!ready)
             }
