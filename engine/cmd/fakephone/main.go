@@ -53,7 +53,10 @@ func serve(c net.Conn, sh, sd string) {
 		answer := func(s string) { fmt.Fprintf(c, "OKAY%04x%s", len(s), s) }
 		switch {
 		case q == "host:devices-l":
-			answer("FAKE123 device usb:1 product:x model:Fake_Phone device:x transport_id:1\n")
+			answer(os.Getenv("FAKE_ALSO") + "FAKE123 device usb:1 product:x model:Fake_Phone device:x transport_id:1\n")
+			return
+		case q == "host:devices":
+			answer("FAKE123\tdevice\n")
 			return
 		case strings.HasSuffix(q, ":get-state"):
 			answer("device")
@@ -63,6 +66,16 @@ func serve(c net.Conn, sh, sd string) {
 		case strings.HasPrefix(q, "shell,v2,raw:"):
 			io.WriteString(c, "OKAY")
 			shell(c, sh, strings.ReplaceAll(strings.TrimPrefix(q, "shell,v2,raw:"), "/sdcard", sd))
+			return
+		case strings.HasPrefix(q, "tcp:"): // the app on the phone, which here listens on this computer
+			app, err := net.Dial("tcp", "127.0.0.1:"+q[4:])
+			if err != nil {
+				fmt.Fprintf(c, "FAIL%04x%s", len("cannot connect"), "cannot connect")
+				return
+			}
+			io.WriteString(c, "OKAY")
+			go func() { io.Copy(app, c); app.Close() }()
+			io.Copy(c, app)
 			return
 		default:
 			fmt.Fprintf(c, "FAIL%04x%s", len("unknown request"), "unknown request")

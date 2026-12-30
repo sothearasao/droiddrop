@@ -33,7 +33,14 @@ type Sender struct {
 	Verify  bool // compare contents afterwards
 	Rep     *event.Reporter
 
+	Cable  bool     // also use a cable, when the phone is plugged in
+	NotUSB []string // serial numbers of phones to leave alone on the cable
+
 	moved atomic.Pointer[string] // the phone's new address, if it changed
+	cable atomic.Pointer[string] // the phone's serial number while the cable is in use
+
+	routes          sync.Mutex
+	onWifi, onCable int // connections in use
 }
 
 func (s *Sender) addr() string {
@@ -75,6 +82,7 @@ type job struct {
 	f        *file
 	index    int
 	off, len int64
+	returns  int // how often a connection was lost with it
 }
 
 func (s *Sender) Send(ctx context.Context, inputs []string) error {
@@ -227,30 +235,40 @@ func (s *Sender) resend(ctx context.Context, all []scan.Entry) (sent []scan.Entr
 func (s *Sender) transfer(ctx context.Context, feed func(ctx context.Context, push func(job) error) error) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	jobs := make(chan job, 1024)
+	q := newQueue()
+	// Once everything has arrived, nobody needs to go on looking for the phone.
+	work, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() {
+		select {
+		case <-q.over:
+			stop()
+		case <-work.Done():
+		}
+	}()
 	var wg sync.WaitGroup
 	for range s.Streams {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := s.worker(ctx, jobs); err != nil {
+			if err := s.worker(work, q); err != nil && !q.finished() {
 				cancel(err)
 			}
 		}()
 	}
-	err := feed(ctx, func(j job) error {
-		select {
-		case jobs <- j:
-			return nil
-		case <-ctx.Done():
-			return context.Cause(ctx)
-		}
-	})
-	if err != nil {
+	if s.Cable {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.useCable(work, q, func(err error) { cancel(err) })
+		}()
+	}
+	if err := feed(ctx, func(j job) error { return q.push(ctx, j) }); err != nil {
 		cancel(err)
 	}
-	close(jobs)
+	q.close()
 	wg.Wait()
+	s.Rep.ClearOver()
 	return context.Cause(ctx)
 }
 
@@ -269,18 +287,23 @@ func split(f *file, have []int) (todo []job, had int64) {
 			had += n
 			continue
 		}
-		todo = append(todo, job{f, i, off, n})
+		todo = append(todo, job{f: f, index: i, off: off, len: n})
 	}
 	if len(todo) == 0 { // everything is there, so have the phone finish the file
 		n := min(chunkSize, f.Size)
-		return []job{{f, 0, 0, n}}, had - n
+		return []job{{f: f, len: n}}, had - n
 	}
 	return todo, had
 }
 
+func (s *Sender) session(hello reply) *session {
+	return &session{s: s, buf: make([]byte, 1<<20), sum: sha256.New(), pack: newBlockWriter(), stream: s.Rep.Stream(),
+		blocks: hello.Version >= 3, prompt: hello.Version >= 5}
+}
+
 // worker sends jobs over one connection and reconnects if it drops.
-func (s *Sender) worker(ctx context.Context, jobs <-chan job) error {
-	w := &session{s: s, buf: make([]byte, 1<<20), sum: sha256.New(), pack: newBlockWriter(), stream: s.Rep.Stream()}
+func (s *Sender) worker(ctx context.Context, q *queue) error {
+	w := s.session(reply{})
 	defer w.stream.Close()
 	for try := 0; ; {
 		c, hello, err := open(ctx, s.addr(), s.Phone, s.Dest)
@@ -289,7 +312,9 @@ func (s *Sender) worker(ctx context.Context, jobs <-chan job) error {
 			w.blocks, w.prompt = hello.Version >= 3, hello.Version >= 5
 			var finished bool
 			before := w.acked
-			finished, err = w.run(ctx, c, jobs)
+			s.route(q, 1, 0)
+			finished, err = w.run(ctx, c, q)
+			s.route(q, -1, 0)
 			c.close()
 			if finished {
 				return nil
@@ -301,12 +326,23 @@ func (s *Sender) worker(ctx context.Context, jobs <-chan job) error {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
+		cable := s.cable.Load() != nil
+		if cable { // which does what this one could not
+			err := q.giveBack(w.redo)
+			if w.redo = nil; err != nil {
+				return err
+			}
+			try = min(try, 2)
+			w.stream.Show(nil)
+		}
 		var no refused
 		if try++; try >= attempts || errors.As(err, &no) || errors.Is(err, errWrongDevice) {
 			return fmt.Errorf("lost the connection to the phone: %w (send again to carry on where it stopped)", err)
 		}
 		if try > 1 {
-			s.Rep.SetNote("Lost the phone on Wi-Fi. Trying to connect again.")
+			if !cable {
+				s.Rep.SetNote("Lost the phone on Wi-Fi. Trying to connect again.")
+			}
 			s.refind(ctx)
 		}
 		if !sleep(ctx, try) {
@@ -326,6 +362,7 @@ type session struct {
 	prompt bool  // the app answers each large piece at once
 	redo   []job // sent but not confirmed before the connection dropped
 	acked  int
+	ahead  int64 // how many bytes may wait for an answer, or 0 for any number
 	stream *event.Stream
 }
 
@@ -336,13 +373,15 @@ type flight struct {
 
 // run sends without waiting for each answer. Answers arrive in order, so the
 // oldest job in flight is always the next one answered.
-func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished bool, err error) {
+func (w *session) run(ctx context.Context, c *conn, q *queue) (finished bool, err error) {
 	defer context.AfterFunc(ctx, c.close)()
+	alive, lost := context.WithCancel(ctx) // ends the wait for a job when the connection is lost
+	defer lost()
 	inflight := make(chan flight, maxInflight)
 	ackErr := make(chan error, 1)
 	var unacked []job
 	acks := 0
-	var open sync.WaitGroup // jobs without an answer
+	open := newFlying()
 	go func() {
 		var failed error
 		for f := range inflight {
@@ -352,15 +391,17 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 				if err == nil || errors.As(err, &no) {
 					acks++
 					w.s.finish(f, err)
-					open.Done()
+					q.settle()
+					open.done(f.len)
 					continue
 				}
 				failed = err
 				c.close() // unblocks the writer
+				lost()
 			}
 			unacked = append(unacked, f.job)
 			w.s.count(f.f, -f.len)
-			open.Done()
+			open.done(f.len)
 		}
 		ackErr <- failed
 	}()
@@ -375,21 +416,27 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 				j, todo = todo[0], todo[1:]
 			} else {
 				var ok bool
-				select {
-				case j, ok = <-jobs:
-				default: // about to wait, so let what is buffered go out
+				if j, ok = q.poll(); !ok { // about to wait, so let what is buffered go out
 					if err := c.w.Flush(); err != nil {
 						return err
 					}
-					select {
-					case j, ok = <-jobs:
-					case <-ctx.Done():
-						return ctx.Err()
+					var err error
+					if j, ok, err = q.take(alive); err != nil {
+						return err
 					}
 				}
 				if !ok {
 					finished = true
-					return c.w.Flush()
+					return nil
+				}
+			}
+			if w.ahead > 0 && !open.fits(j.len, w.ahead) {
+				err := c.w.Flush()
+				if err == nil {
+					open.wait(j.len, w.ahead)
+				} else {
+					todo = append([]job{j}, todo...)
+					return err
 				}
 			}
 			n, rerr, err := w.write(c, j)
@@ -398,7 +445,7 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 				todo = append([]job{j}, todo...)
 				return err
 			}
-			open.Add(1)
+			open.add(j.len)
 			select {
 			case inflight <- flight{j, rerr}:
 			default:
@@ -414,7 +461,7 @@ func (w *session) run(ctx context.Context, c *conn, jobs <-chan job) (finished b
 				if err := c.w.Flush(); err != nil {
 					return err
 				}
-				open.Wait()
+				open.wait(1, 0)
 				paused = time.Now()
 			}
 		}

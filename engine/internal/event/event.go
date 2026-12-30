@@ -40,13 +40,14 @@ type Event struct {
 
 	Active  []Active `json:"active,omitempty"`  // files on the move now, in progress events
 	Streams int      `json:"streams,omitempty"` // how many run at the same time
+	Over    string   `json:"over,omitempty"`    // both, when Wi-Fi and the cable are used together, or usb when Wi-Fi is gone
 }
 
 type Reporter struct {
 	FilesChecked, FilesToCheck atomic.Int64
 	BytesChecked, BytesToCheck atomic.Int64
 	FilesRepaired              atomic.Int64
-	phase, note                atomic.Value
+	phase, note, over          atomic.Value
 
 	FilesFound, BytesFound  atomic.Int64
 	FilesDone, FilesSkipped atomic.Int64
@@ -79,6 +80,7 @@ func New(out io.Writer, asJSON bool) *Reporter {
 	r.Scanning.Store(true)
 	r.phase.Store("send")
 	r.note.Store("")
+	r.over.Store("")
 	return r
 }
 
@@ -121,6 +123,17 @@ func (r *Reporter) SetNote(n string) {
 		r.Status(n)
 	}
 }
+
+// SetOver says how the files travel, when that is not as they started.
+func (r *Reporter) SetOver(o string) {
+	if was := r.over.Swap(o); was != o && !r.json {
+		r.Status(map[string]string{"both": "Using Wi-Fi and the cable together", "usb": "Using the cable"}[o] +
+			map[bool]string{true: "Using Wi-Fi only"}[o == ""])
+	}
+}
+
+// ClearOver forgets it without a word, at the end.
+func (r *Reporter) ClearOver() { r.over.Store("") }
 
 func (r *Reporter) FileError(path string, err error) {
 	r.FilesFailed.Add(1)
@@ -196,6 +209,7 @@ func (r *Reporter) emit(e Event) {
 	if e.Type != "done" { // a failed file in between must not blank the screen
 		e.BytesPerSec = r.speed
 		e.Active, e.Streams = r.active()
+		e.Over = r.over.Load().(string)
 	}
 
 	e.Job = r.job

@@ -27,3 +27,42 @@ for await e in Engine.events(start("for i in 1 2 3; do printf '{\"type\":\"progr
 }
 check(seen == [1, 2, 3], "every progress line arrives")
 check(first < 1, "progress is not held back by a silent link (first after \(String(format: "%.2f", first)) s)")
+
+// The phone in use only changes when somebody chooses another, or it is gone.
+let off = Phone(id: "wifi", name: "Mine", link: .wifi, ready: false, note: "")
+let on = Phone(id: "wifi", name: "Mine", link: .wifi, ready: true, note: "")
+let cable = Phone(id: "usb", name: "Mine", link: .usb, ready: true, note: "")
+let fake = Phone(id: "emulator-5554", name: "sdk", link: .usb, ready: true, note: "")
+check(Model.pick(from: [fake, off], chosen: "wifi", now: "wifi") == "wifi", "a chosen phone stays when it is not ready")
+check(Model.pick(from: [cable, on], chosen: nil, now: "wifi") == "wifi", "a phone in use stays when another is ready too")
+check(Model.pick(from: [cable, off], chosen: nil, now: "wifi") == "usb", "a ready phone is picked when nobody chose")
+check(Model.pick(from: [fake, off], chosen: nil, now: nil) == "wifi", "a real phone comes before an emulator")
+check(Model.pick(from: [fake], chosen: "usb", now: "usb") == "emulator-5554", "another is picked when the phone is gone")
+check(Model.pick(from: [fake, cable], chosen: "usb", now: "emulator-5554") == "usb", "a chosen phone is used again when it is back")
+check(Model.pick(from: [], chosen: "usb", now: "usb") == nil, "nothing is picked from an empty list")
+check(cable.canHide && fake.canHide && !on.canHide, "every phone can be hidden or forgotten")
+
+// A right-click always offers something that fits the phone.
+let stranger = Phone(id: "new", name: "New", link: .wifi, paired: false, ready: false, note: "")
+check(Model.actions(for: cable) == [.send, .browse, .folder, .disconnect, .hide], "menu of a USB phone")
+check(Model.actions(for: on) == [.send, .browse, .folder, .disconnect, .forget], "menu of a Wi-Fi phone")
+check(Model.actions(for: fake).last == .hideEmulator && Model.actions(for: stranger) == [.pair, .hide], "menu of an emulator and a new phone")
+await MainActor.run {
+    let m = Model()
+    check(m.can(.send, on) && !m.can(.send, off) && m.can(.forget, off), "files need a connected phone")
+    m.perform(.forget, on)
+    check(m.forgetting == on, "asks before it forgets a phone")
+    m.sending = true
+    check(Model.actions(for: on).allSatisfy { !m.can($0, on) }, "nothing changes during a transfer")
+}
+
+var moving = Progress.decode("{\"type\":\"progress\",\"filesFound\":1,\"bytesFound\":9,\"filesDone\":0,\"filesSkipped\":0,\"filesFailed\":0,\"bytesDone\":1,\"bytesSkipped\":0,\"bytesPerSec\":1,\"scanning\":false,\"ok\":false,\"phase\":\"send\",\"filesChecked\":0,\"filesToCheck\":0,\"bytesChecked\":0,\"bytesToCheck\":0,\"filesRepaired\":0,\"active\":[{\"path\":\"a\",\"size\":9,\"done\":1}],\"streams\":6,\"over\":\"both\"}")!
+check(moving.atOnce("Sending") == "Sending 1 file over 6 connections, using Wi-Fi and USB", "says that the cable is used too")
+moving.over = nil
+check(moving.atOnce("Sending") == "Sending 1 file over 6 connections", "says nothing about the cable otherwise")
+let left = Phone(id: "wifi", name: "Mine", link: .wifi, ready: false, note: Phone.disconnected)
+check(Model.actions(for: left).contains(.connect) && !Model.actions(for: left).contains(.disconnect), "a disconnected phone can be connected")
+
+for (id, wireless) in [("adb-3B66-x._adb-tls-connect._tcp", true), ("192.168.1.5:5555", true), ("3B66B700", false), ("emulator-5554", false)] {
+    check(Phone(id: id, name: "", link: .usb, ready: true, note: "").isWireless == wireless, "\(id) is \(wireless ? "" : "not ")wireless")
+}

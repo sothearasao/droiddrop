@@ -29,7 +29,7 @@ async function main() {
 
   // The shell on Windows writes C:\x as /c/x.
   const sh = win ? join(process.env.ProgramFiles, "Git", "bin", "sh.exe") : "sh", sdSh = win ? sd.replace(/^(\w):/, (_, d) => "/" + d.toLowerCase()).replaceAll("\\", "/") : sd;
-  const phone = run(bin("fakephone"), ["-listen", "127.0.0.1:5137", "-sdcard", sdSh, "-sh", sh, ...(mac ? ["-path", join(root, "scripts/testdata/bin/phone")] : [])]);
+  const phone = run(bin("fakephone"), ["-listen", "127.0.0.1:5137", "-sdcard", sdSh, "-sh", sh, ...(mac ? ["-path", join(root, "scripts/testdata/bin/phone")] : [])], { env: { ...process.env, FAKE_ALSO: "emulator-5554 offline model:sdk_test\nadb-X-y._adb-tls-connect._tcp device model:Twice\n" } });
   await until(() => phone.text.includes("ready"), "fake phone");
   const env = { ...process.env, DROIDDROP_ADB_DIRECT: "1", ANDROID_ADB_SERVER_PORT: "5137", DROIDDROP_ADB: bin("fakephone"), DROIDDROP_HOME: join(T, "settings"), ...(win ? {} : { HOME: join(T, "home") }) };
   if (!win) mkdirSync(join(T, "home", "Downloads"), { recursive: true });
@@ -52,7 +52,7 @@ async function main() {
   let n = 0, dragged = null; const replies = {}, errors = [];
   ws.onmessage = m => { m = JSON.parse(m.data); if (m.id) replies[m.id](m); else if (m.method === "Input.dragIntercepted") dragged = m.params.data; else if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description); else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") errors.push(m.params.entry.text); };
   ws.onclose = () => { for (const r of Object.values(replies)) r({ error: { message: "the browser is gone" } }); };
-  const S = (method, params = {}) => new Promise((ok, no) => { replies[++n] = m => m.error ? no(new Error(method + ": " + m.error.message)) : ok(m.result); ws.send(JSON.stringify({ id: n, method, params })); });
+  const S = (method, params = {}) => new Promise((ok, no) => { if (ws.readyState !== 1) return no(new Error("the browser is gone")); replies[++n] = m => m.error ? no(new Error(method + ": " + m.error.message)) : ok(m.result); ws.send(JSON.stringify({ id: n, method, params })); });
   const ev = async e => { const r = await S("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(e + ": " + r.exceptionDetails.exception?.description); return r.result.value; };
   for (const d of ["Page", "Runtime", "Log"]) await S(d + ".enable");
   await S("Emulation.setDeviceMetricsOverride", { width: 1120, height: 740, deviceScaleFactor: 2, mobile: false });
@@ -80,9 +80,25 @@ async function main() {
   await ev(`localStorage.folder = ${JSON.stringify(pc)}`); await S("Page.reload");
   await until(async () => (await names("here")).length === 3, "this computer's files");
   await until(async () => (await names("there")).includes("DCIM"), "the phone's files");
-  check((await ev(`document.querySelector("#phones b").textContent`)) === "Fake Phone", "phone name");
+  check((await ev(`document.querySelector("#phones [aria-current] b").textContent`)) === "Fake Phone", "a real phone comes before an emulator");
   check(/[0-9] [KMGT]B free of [0-9]/.test(await ev(`document.querySelector("#here .room").innerText`)) && /[0-9] [KMGT]B free of [0-9]/.test(await ev(`document.querySelector("#there .room").innerText`)), "free space: " + await ev(`[...document.querySelectorAll(".room")].map(r => r.innerText).join("|")`));
   await shot("start"); pass("both sides are listed");
+
+  // ---- The list of phones
+  const current = () => ev(`document.querySelector("#phones [aria-current] b").textContent`), listed = () => ev(`document.querySelector("#phones").innerText`);
+  const middle = q => ev(`(() => { const b = document.querySelector(${JSON.stringify(q)}).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+  await click(await middle("#phones li:first-child .pick")); check(await current() === "sdk test", "choosing a phone");
+  await wait(9000); check(await current() === "sdk test", "the list went back to another phone by itself"); // it looks for phones every few seconds
+  await click(await middle("#phones li:first-child"), { button: "right" }); await until(() => ev(`document.querySelector("#menu").matches(":popover-open")`), "the menu", 3); await shot("menu");
+  await click(await middle("#menu button:last-child")); await until(async () => !(await listed()).includes("sdk test"), "hiding"); check(await current() === "Fake Phone", "the phone after hiding");
+  await wait(5000); check(!(await listed()).includes("sdk test"), "a hidden phone came back");
+  await press("#phones .none button"); await until(async () => (await listed()).includes("sdk test"), "showing hidden ones"); check(await current() === "Fake Phone", "the phone after showing");
+  await until(async () => (await names("there")).includes("DCIM"), "the phone's files again"); pass("a chosen phone stays, and a right-click hides one");
+  check(!(await listed()).includes("Twice"), "wireless debugging is listed"); pass("wireless debugging is not listed");
+  await click(await middle("#phones [aria-current]"), { button: "right" }); await shot("menu"); await click(await middle("#menu button")); await until(async () => /Fake Phone\s*Disconnected/.test(await listed()), "disconnecting");
+  await wait(5000); check(/Fake Phone\s*Disconnected/.test(await listed()), "a disconnected phone came back"); check(await current() === "Fake Phone", "another phone was chosen after disconnecting");
+  await until(() => ev(`/is disconnected/.test(document.querySelector("#there .empty").textContent)`), "saying so"); await shot("disconnected"); await press("#there .empty button.main");
+  await until(async () => await ev(`!document.querySelector("#there .list").hidden`) && (await names("there")).includes("DCIM"), "the files after connecting again"); await wait(1000); pass("disconnects a phone, and connects it again");
 
   // ---- Buttons
   await twice(await at("there", "Pictures")); await at("there", "Family");
@@ -140,6 +156,10 @@ async function main() {
     pass("the phone sees only the shared folders, and only if allowed");
     await click(await at("here", "Trip")); await twice(await at("there", "Movies")); await at("there", "clip.mp4"); await click(await at("here", "Trip")); ended = +await ev("document.body.dataset.finished"); await press("#here .move"); await idle();
     check(same(join(pc, "Trip", "Day 1", "one.jpg"), join(shared, "Movies", "Trip", "Day 1", "one.jpg")), "Wi-Fi copy differs"); pass("sends over Wi-Fi");
+    const ask = async () => { await click(await middle("#phones [aria-current]"), { button: "right" }); await click(await middle("#menu button:last-child")); check(await ev(`document.querySelector("#forget").open`), "it did not ask first"); };
+    const paired = () => JSON.parse(readFileSync(join(T, "settings", "devices.json"))).length;
+    await ask(); await shot("forget"); await press("#forget .cancel"); await wait(500); check(paired() === 1, "forgotten after Cancel");
+    await ask(); await press("#forget .main"); await until(() => paired() === 0, "forgetting"); await until(async () => await current() === "Fake Phone", "the phone after forgetting"); pass("asks before it forgets a phone");
   }
   check(await ev(`!!document.querySelector("#support").offsetWidth`), "no way to support it");
   check(!errors.length, "errors on the page:\n" + errors.join("\n"));

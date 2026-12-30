@@ -281,6 +281,48 @@ func Devices(ctx context.Context) (string, error) {
 	return string(out), nil
 }
 
+// Plugged lists the phones that are connected and allow commands.
+func Plugged(ctx context.Context) (serials []string) {
+	out, err := query(ctx, "host:devices")
+	if err != nil {
+		return nil
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Fields(line); len(f) >= 2 && f[1] == "device" {
+			serials = append(serials, f[0])
+		}
+	}
+	return serials
+}
+
+// Wireless reports whether adb reaches this phone over the network, not a cable.
+// Its serial number is then an address, or a name like adb-X._adb-tls-connect._tcp.
+func Wireless(serial string) bool {
+	return strings.Contains(serial, ":") || strings.Contains(serial, "._adb")
+}
+
+// Dial connects to a port on the phone through the cable.
+func Dial(ctx context.Context, serial string, port int) (net.Conn, error) {
+	conn, err := connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	for _, request := range []string{"host:transport:" + serial, "tcp:" + strconv.Itoa(port)} {
+		if err == nil {
+			err = ask(conn, request)
+		}
+	}
+	if !stop() && err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
 // Ready reports whether a phone is connected and allows commands.
 func Ready(ctx context.Context, program, serial string) bool {
 	var out string

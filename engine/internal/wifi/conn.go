@@ -66,6 +66,11 @@ func dial(ctx context.Context, addr, pin string) (*conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	return secure(ctx, nc, pin)
+}
+
+// secure starts the encrypted connection. See dial.
+func secure(ctx context.Context, nc net.Conn, pin string) (*conn, error) {
 	c := &conn{}
 	c.tls = tls.Client(timeoutConn{nc}, &tls.Config{
 		MinVersion: tls.VersionTLS13,
@@ -176,6 +181,20 @@ func open(ctx context.Context, addr string, p Paired, dest string) (*conn, reply
 	if err != nil {
 		return nil, reply{}, err
 	}
+	return c.signIn(ctx, p, dest)
+}
+
+// signIn does the same over a connection that is there already.
+func signIn(ctx context.Context, nc net.Conn, p Paired, dest string) (*conn, reply, error) {
+	c, err := secure(ctx, nc, p.ID) // the token goes only to the phone it is for
+	if err != nil {
+		return nil, reply{}, err
+	}
+	return c.signIn(ctx, p, dest)
+}
+
+func (c *conn) signIn(ctx context.Context, p Paired, dest string) (*conn, reply, error) {
+	defer context.AfterFunc(ctx, c.close)()
 	r, err := c.call(map[string]any{"type": "session", "token": p.Token, "dest": dest})
 	if err == nil && dest != "" && r.Version < 2 {
 		err = errOldApp // an old app would quietly use its own folder
@@ -244,6 +263,11 @@ func (l *line) call(ctx context.Context, req any) (reply, error) {
 		var err error
 		if l.c == nil {
 			l.c, l.hello, err = open(ctx, l.s.addr(), l.s.Phone, l.s.Dest)
+			if serial := l.s.cable.Load(); err != nil && serial != nil {
+				if c, hello, cerr := l.s.openCable(ctx, *serial); cerr == nil {
+					l.c, l.hello, err = c, hello, nil
+				}
+			}
 		}
 		if err == nil {
 			stop := context.AfterFunc(ctx, l.c.close)

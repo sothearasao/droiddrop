@@ -7,9 +7,10 @@ REPO=$PWD
 export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}
 export ANDROID_HOME=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
 T=$(mktemp -d)
-RPID=
-cleanup() { [ -n "$RPID" ] && kill "$RPID" 2>/dev/null; rm -rf "$T"; }
+RPID= CABLE=
+cleanup() { kill $RPID $CABLE 2>/dev/null; rm -rf "$T"; }
 trap cleanup EXIT
+export ANDROID_ADB_SERVER_PORT=5138 # nothing is there until the cable test, and it is never the real one
 export DROIDDROP_ADB="$REPO/scripts/testdata/bin/adb" DROIDDROP_HOME="$T/home"
 fail() { echo "FAIL: $1"; [ -f "$T/out" ] && tail -5 "$T/out"; exit 1; }
 pass() { echo "ok: $1"; }
@@ -86,6 +87,24 @@ start 47485
 wait $S || fail "did not survive a dropped connection"
 diff -r "$SRC" "$T/phone/$NAME" || fail "copy differs after reconnecting"
 pass "survived a dropped connection and a new address"
+
+# With the phone plugged in as well, both ways are used; then the cable is pulled.
+(cd engine && go build -o "$T/fakephone" ./cmd/fakephone)
+for how in stays pulled; do
+  rm -rf "$T/phone/$NAME"
+  "$T/fakephone" -listen 127.0.0.1:5138 -sdcard "$T/none" > "$T/cable" & CABLE=$!
+  for _ in $(seq 50); do grep -q ready "$T/cable" && break; sleep 0.1; done
+  "$D" send --wifi "$ID" --verify --json "$SRC" > "$T/out" 2>&1 & S=$!
+  if [ $how = pulled ]; then for _ in $(seq 400); do grep -q '"over":"both"' "$T/out" && break; sleep 0.01; done; kill -9 $CABLE; fi
+  wait $S || fail "Wi-Fi and cable, $how"
+  kill $CABLE 2>/dev/null || true; wait $CABLE 2>/dev/null || true; CABLE=
+  grep -q '"over":"both"' "$T/out" || fail "the cable was not used"
+  tail -1 "$T/out" | python3 -c "
+import json,sys; e=json.loads(sys.stdin.read()); assert e['ok'] and e['filesFailed']==0 and e['filesRepaired']==0, e
+assert e['bytesDone']+e['bytesSkipped']==e['bytesFound'] and e['filesDone']+e['filesSkipped']==e['filesFound'], e" || fail "totals with the cable"
+  diff -r "$SRC" "$T/phone/$NAME" || fail "copy over Wi-Fi and cable differs"
+done
+pass "Wi-Fi and the cable are used together, and it carries on when the cable is pulled"
 
 "$D" send --wifi "$ID" --json "$SRC" > "$T/out" 2>&1 || fail "second send"
 tail -1 "$T/out" | grep -q '"filesDone":1,' || fail "files were sent twice" # the empty folder

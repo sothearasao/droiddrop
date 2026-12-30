@@ -45,6 +45,7 @@
   <div class="hint" hidden></div>
 </template>
 
+<div id="menu" popover></div>
 <dialog id="pairing">
   <form method="dialog">
     <h1>Pair a phone</h1>
@@ -53,6 +54,13 @@
     <label>Code<input name="code" placeholder="ABCD-EFGH" autocomplete="off" spellcheck="false" required></label>
     <p class="error" role="alert"></p>
     <div><button type="button" class="cancel">Cancel</button><button class="main">Pair</button></div>
+  </form>
+</dialog>
+<dialog id="forget">
+  <form method="dialog">
+    <h1></h1>
+    <p>To use it over Wi-Fi again, you have to pair it again. Files on the phone and on this computer stay.</p>
+    <div><button type="button" class="cancel">Cancel</button><button class="main">Forget</button></div>
   </form>
 </dialog>
 <dialog id="message"><form method="dialog"><p></p><div><button class="main">OK</button></div></form></dialog>
